@@ -7,37 +7,86 @@ const DEADZONE = 0.13
 var stick_id: int = -1
 var knob = Vector2.ZERO
 var action_ids: Dictionary = {}
-var actions = {"jump":"SAUT","attack":"FRAPPE","dodge":"DASH"}
+var punch_left_next = true
+var kick_left_next = true
+var sprint_on = false
+var crouch_on = false
+var combo_menu = false
 
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
 
 func stick_center() -> Vector2:
-	return Vector2(128,size.y-135)
+	return Vector2(145,size.y-163)
+
+func actions() -> Array:
+	if combo_menu:
+		return ["punch_left","punch_right","kick_left","kick_right","double_kick","close","dodge_left","dodge","dodge_right"]
+	return ["jump","sprint","attack","kick","crouch","combos","dodge_left","dodge","dodge_right"]
+
+func action_rect(action: String) -> Rect2:
+	var index = actions().find(action)
+	if index < 0: return Rect2()
+	var width = minf(340.0,size.x*0.49)
+	var x = size.x-width-20
+	if index < 6:
+		var w = (width-10)/2
+		return Rect2(x + (index%2)*(w+10),size.y-442+floori(index/2.0)*106,w,96)
+	var w = (width-20)/3
+	return Rect2(x+(index-6)*(w+10),size.y-124,w,86)
 
 func action_center(action: String) -> Vector2:
+	return action_rect(action).get_center()
+
+func label_for(action: String) -> String:
 	match action:
-		"jump": return Vector2(size.x-86,size.y-235)
-		"attack": return Vector2(size.x-86,size.y-105)
-		_: return Vector2(size.x-216,size.y-105)
+		"jump": return "Saut"
+		"sprint": return "Sprint"
+		"attack": return "Poing"
+		"kick": return "Pied"
+		"crouch": return "Accroupi"
+		"combos": return "Coups"
+		"dodge_left": return "←"
+		"dodge_right": return "→"
+		"dodge": return "Esquive"
+		"punch_left": return "Poing G"
+		"punch_right": return "Poing D"
+		"kick_left": return "Pied G"
+		"kick_right": return "Pied D"
+		"double_kick": return "Double pied"
+		_: return "Retour"
 
 func _draw():
 	var center = stick_center()
-	draw_circle(center, RADIUS+12, Color(0.03,0.10,0.17,0.72))
+	draw_circle(center, RADIUS+12, Color(0.03,0.10,0.17,0.78))
 	draw_arc(center,RADIUS+10,0,TAU,64,Color(0.36,0.81,0.96,0.8),3,true)
 	draw_circle(center+knob,35,Color(0.20,0.60,0.76,0.88))
 	draw_arc(center+knob,35,0,TAU,48,Color("#a8efff"),3,true)
 	var font = ThemeDB.fallback_font
-	for action in actions:
-		var pos = action_center(action)
-		var held = action_ids.values().has(action)
-		var color = Color(0.76,0.36,0.12,0.93) if held else Color(0.04,0.16,0.25,0.88)
-		draw_circle(pos,55,color)
-		draw_arc(pos,55,0,TAU,48,Color("#69cfe8"),3,true)
-		var label: String = actions[action]
-		var width = font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
-		draw_string(font,pos+Vector2(-width/2,8),label,HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color.WHITE)
+	for action in actions():
+		var rect = action_rect(action)
+		var held = action_ids.values().has(action) or (action == "sprint" and sprint_on) or (action == "crouch" and crouch_on)
+		var color = Color("#d89a4e") if action in ["jump","sprint"] else (Color("#523526") if action in ["kick","kick_left","kick_right","double_kick"] else Color("#163644"))
+		if held: color = Color("#278a8b")
+		var style = StyleBoxFlat.new()
+		style.bg_color = color
+		style.set_corner_radius_all(23)
+		style.set_border_width_all(2)
+		style.border_color = Color("#82d5d5")
+		draw_style_box(style,rect)
+		var label = label_for(action)
+		var font_size = 21 if action == "double_kick" or action == "dodge" else 23
+		var text_width = font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+		var center_button = rect.get_center()
+		draw_string(font,center_button+Vector2(-text_width/2, -3 if action in ["attack","kick"] else 7),label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color.WHITE)
+		if action in ["attack","kick"]:
+			var next_left = punch_left_next if action == "attack" else kick_left_next
+			var sequence = "G  D  G  D"
+			var seq_width = font.get_string_size(sequence,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
+			draw_string(font,center_button+Vector2(-seq_width/2,27),sequence,HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("#a8efff"))
+			var letter_x = center_button.x-seq_width/2+(0 if next_left else 30)
+			draw_line(Vector2(letter_x,center_button.y+31),Vector2(letter_x+13,center_button.y+31),Color.WHITE,3)
 
 func update_stick(pos: Vector2):
 	var raw = (pos-stick_center()).limit_length(RADIUS)/RADIUS
@@ -50,16 +99,34 @@ func update_stick(pos: Vector2):
 	queue_redraw()
 
 func handle_press(id: int, pos: Vector2) -> bool:
-	if not is_visible_in_tree():
+	if not is_visible_in_tree() or action_ids.has(id) or stick_id == id:
 		return false
 	if stick_id == -1 and pos.distance_to(stick_center()) <= RADIUS+32:
 		stick_id = id
 		update_stick(pos)
 		return true
-	for action in actions:
-		if pos.distance_to(action_center(action)) <= 67:
+	for action in actions():
+		if action_rect(action).has_point(pos):
 			action_ids[id] = action
-			action_pressed.emit(action)
+			match action:
+				"combos": combo_menu = true
+				"close": combo_menu = false
+				"attack":
+					action_pressed.emit("punch_left" if punch_left_next else "punch_right")
+					punch_left_next = not punch_left_next
+				"kick":
+					action_pressed.emit("kick_left" if kick_left_next else "kick_right")
+					kick_left_next = not kick_left_next
+				"sprint":
+					sprint_on = not sprint_on
+					if sprint_on: crouch_on = false
+					action_pressed.emit("sprint_on" if sprint_on else "sprint_off")
+				"crouch":
+					crouch_on = not crouch_on
+					if crouch_on: sprint_on = false
+					action_pressed.emit("crouch_on" if crouch_on else "crouch_off")
+				_:
+					action_pressed.emit(action)
 			queue_redraw()
 			return true
 	return false
@@ -92,8 +159,7 @@ func _input(event):
 		elif event is InputEventMouseMotion and stick_id == 1000:
 			update_stick(get_global_transform_with_canvas().affine_inverse()*event.position)
 			handled = true
-	if handled:
-		get_viewport().set_input_as_handled()
+	if handled: get_viewport().set_input_as_handled()
 
 func _notification(what):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:

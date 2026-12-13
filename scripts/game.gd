@@ -62,6 +62,13 @@ var elapsed = 0.0
 var notice_timer = 0.0
 var boss_defeated = false
 var attack_pressed = false
+var attack_queue: Array[String] = []
+var dodge_side = 0
+var dodge_vector = Vector3.ZERO
+var sprinting = false
+var crouching = false
+var last_attack = ""
+var last_dodge = ""
 var jump_pressed = false
 var dodge_pressed = false
 var facing = Vector3(0, 0, -1)
@@ -100,6 +107,11 @@ func clear_game():
 	touch_dirs.clear()
 	move_touch = Vector2.ZERO
 	attack_pressed = false
+	attack_queue.clear()
+	sprinting = false
+	crouching = false
+	dodge_side = 0
+	dodge_vector = Vector3.ZERO
 	jump_pressed = false
 	dodge_pressed = false
 	anim = null
@@ -419,7 +431,7 @@ func play_clip(a: AnimationPlayer, clip: String):
 	if a.current_animation == clip and a.is_playing():
 		return
 	if a.has_animation(clip):
-		if clip in ["idle","walk","run"]:
+		if clip in ["idle","walk","run","sprint","crouch_walk"]:
 			a.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 		a.play(clip,0.15)
 
@@ -482,10 +494,7 @@ func build_hud():
 	root.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	controls.move_changed.connect(func(value): move_touch = value)
-	controls.action_pressed.connect(func(action):
-		if action == "jump": jump_pressed = true
-		elif action == "attack": attack_pressed = true
-		elif action == "dodge": dodge_pressed = true)
+	controls.action_pressed.connect(on_foot_action)
 
 func _physics_process(delta):
 	if not active:
@@ -513,22 +522,28 @@ func _physics_process(delta):
 		facing = Vector3(direction.x,0,direction.y).normalized()
 		visual.rotation.y = atan2(facing.x,facing.z)
 	if dodge_pressed and dodge_timer <= 0:
-		dodge_timer = 0.28
+		dodge_timer = 0.34
 		invuln = 0.45
-		play_clip(anim,"dodge")
+		dodge_vector = Vector3(float(dodge_side),0,0) if dodge_side != 0 else facing
+		last_dodge = "dodge_left" if dodge_side < 0 else ("dodge_right" if dodge_side > 0 else "dodge")
+		play_first_clip(anim,[last_dodge,"dodge","roll"])
 	dodge_pressed = false
-	var motion = facing*17.0 if dodge_timer > 0 else Vector3(direction.x,0,direction.y)*SPEED
+	var speed = SPEED * (1.55 if sprinting else (0.46 if crouching else 1.0))
+	var motion = dodge_vector*13.0 if dodge_timer > 0 else Vector3(direction.x,0,direction.y)*speed
 	player.velocity.x = motion.x
 	player.velocity.z = motion.z
-	if attack_pressed and attack_timer <= 0:
-		attack_timer = 0.45
-		play_clip(anim,"attack_melee")
-		for mob in mobs:
-			if mob.body.global_position.distance_to(player.global_position) < 3.1:
-				mob.hp -= 35
+	if attack_pressed and attack_queue.is_empty():
+		attack_queue.append("punch_right")
 	attack_pressed = false
+	if not attack_queue.is_empty() and attack_timer <= 0 and dodge_timer <= 0:
+		execute_attack(attack_queue.pop_front())
 	if attack_timer == 0 and dodge_timer == 0 and player.is_on_floor():
-		play_clip(anim,"run" if direction.length()>0.05 else "idle")
+		if crouching:
+			play_first_clip(anim,["crouch_walk","walk"] if direction.length()>0.05 else ["crouch","idle"])
+		elif direction.length()>0.05:
+			play_first_clip(anim,["sprint","run"] if sprinting else ["run","walk"])
+		else:
+			play_clip(anim,"idle")
 	player.move_and_slide()
 	if is_instance_valid(companion):
 		var follow = player.position - facing * 1.4 + Vector3(0.7,companion_floor_offset,0)
@@ -713,3 +728,51 @@ func normalize_visual(node: Node3D, height: float):
 	var factor = height / bounds.size.y
 	node.scale = Vector3.ONE * factor
 	node.position.y -= bounds.position.y * factor
+
+func on_foot_action(action: String):
+	match action:
+		"jump": jump_pressed = true
+		"sprint_on":
+			sprinting = true
+			crouching = false
+		"sprint_off": sprinting = false
+		"crouch_on":
+			crouching = true
+			sprinting = false
+		"crouch_off": crouching = false
+		"dodge_left","dodge","dodge_right":
+			dodge_side = -1 if action == "dodge_left" else (1 if action == "dodge_right" else 0)
+			dodge_pressed = true
+		"punch_left","punch_right","kick_left","kick_right","double_kick":
+			if attack_queue.size() < 3:
+				if action == "double_kick":
+					attack_queue.append("kick_left")
+					attack_queue.append("kick_right")
+				else:
+					attack_queue.append(action)
+				attack_pressed = true
+
+func play_first_clip(a: AnimationPlayer, candidates: Array) -> String:
+	if a == null: return ""
+	for clip in candidates:
+		if a.has_animation(clip):
+			play_clip(a,clip)
+			return clip
+	return ""
+
+func execute_attack(action: String):
+	last_attack = action
+	var candidates = [action]
+	if action == "kick_right": candidates.append("kick")
+	candidates.append("attack_melee")
+	var used = play_first_clip(anim,candidates)
+	attack_timer = 0.43 if action.begins_with("punch") else 0.58
+	if not used.is_empty():
+		attack_timer = clampf(anim.get_animation(used).length*0.8,0.25,1.2)
+	var damage = 18 if action.begins_with("punch") else 26
+	var reach = 2.4 if action.begins_with("punch") else 3.0
+	for mob in mobs:
+		var offset = mob.body.global_position - player.global_position
+		var flat = Vector3(offset.x,0,offset.z)
+		if absf(offset.y)<1.9 and flat.length() <= reach and (flat.length()<0.5 or facing.dot(flat.normalized()) > -0.15):
+			mob.hp -= damage

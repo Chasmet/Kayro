@@ -33,4 +33,5 @@ jobs:
           set -o pipefail
           timeout 90 godot --headless --path . --script res://tests/touch_camera_smoke.gd 2>&1 | tee /tmp/kayro-touch.log
           grep -q KAYRO_TOUCH_CAMERA_OK /tmp/kayro-touch.log
+          grep -q KAYRO_COMBAT_INPUT_OK /tmp/kayro-touch.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-touch.log

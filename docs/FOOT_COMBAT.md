@@ -1,0 +1,2 @@
+# Commandes à pied 0.1.4
+Disposition inspirée des captures utilisateur : joystick à gauche, saut/sprint, poing/pied alternés G/D, accroupi/coups, esquives gauche/centre/droite. Le menu Coups permet les attaques individuelles et le double pied (deux animations successives). Sprint et accroupi basculent par pression. Le code privilégie les clips spécifiques puis le clip générique si absent ; vérifier la liste du GLB dans CI. La collision accroupie reste à améliorer. Test réel Android requis.
