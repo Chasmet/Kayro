@@ -1,0 +1,615 @@
+extends Node
+
+const CHAPTERS = [
+	["Noxara", "Le réveil du gantelet", Color("#ed9a4e"), Color("#263b4d"), "Colosse de fer"],
+	["Sylvaris", "Les racines du ciel", Color("#4bcfa2"), Color("#163f38"), "Gardien des racines"],
+	["Kharzon", "Les temples oubliés", Color("#eec16a"), Color("#70523c"), "Sphinx de pierre"],
+	["Néopolis", "Les rues de néon", Color("#c45eff"), Color("#22223f"), "Sentinelle de néon"],
+	["Abyssia", "Les profondeurs perdues", Color("#35cfff"), Color("#12394f"), "Léviathan"],
+	["Cryon", "Le silence des glaces", Color("#b6edff"), Color("#3d6581"), "Titan de givre"],
+	["Ignaros", "Le feu primordial", Color("#ff6944"), Color("#542c32"), "Forge vivante"],
+	["Astralis", "Les îles de l'infini", Color("#b9a2ff"), Color("#28284c"), "Oracle astral"],
+	["Oméga", "La forteresse", Color("#f76e82"), Color("#3d4658"), "Commandant Oméga"],
+	["L'Infini", "Le dernier fragment", Color("#f3dcff"), Color("#341f50"), "Varkhan"]
+]
+const HERO_PATH = "res://assets/characters/main/kayro.glb"
+const ENEMY_PATH = "res://assets/characters/enemies/krazek.glb"
+const SAVE = "user://kayro.cfg"
+const GRAVITY = 22.0
+const SPEED = 7.0
+
+var chapter = 0
+var unlocked = 0
+var world: Node3D
+var player: CharacterBody3D
+var visual: Node3D
+var anim: AnimationPlayer
+var camera: Camera3D
+var ui: CanvasLayer
+var hud: Label
+var message: Label
+var menu: Control
+var controls: Control
+var enemy_scene: PackedScene
+var hero_scene: PackedScene
+var mobs: Array[Dictionary] = []
+var platforms: Array[Vector3] = []
+var active = false
+var hp = 100
+var wave = 0
+var shards = 0
+var checkpoint = Vector3(0, 1.0, 3)
+var gate: Node3D
+var move_touch = Vector2.ZERO
+var touch_dirs: Dictionary = {}
+var jumps = 0
+var attack_timer = 0.0
+var dodge_timer = 0.0
+var invuln = 0.0
+var elapsed = 0.0
+var notice_timer = 0.0
+var boss_defeated = false
+var attack_pressed = false
+var jump_pressed = false
+var dodge_pressed = false
+var facing = Vector3(0, 0, -1)
+
+func _ready():
+	var config = ConfigFile.new()
+	if config.load(SAVE) == OK:
+		unlocked = clampi(int(config.get_value("progress", "unlocked", 0)), 0, 9)
+	if ResourceLoader.exists(HERO_PATH):
+		hero_scene = load(HERO_PATH) as PackedScene
+	if ResourceLoader.exists(ENEMY_PATH):
+		enemy_scene = load(ENEMY_PATH) as PackedScene
+	show_menu()
+
+func clear_game():
+	active = false
+	if is_instance_valid(world):
+		remove_child(world)
+		world.queue_free()
+	if is_instance_valid(ui):
+		remove_child(ui)
+		ui.queue_free()
+	mobs.clear()
+	platforms.clear()
+	touch_dirs.clear()
+	move_touch = Vector2.ZERO
+	attack_pressed = false
+	jump_pressed = false
+	dodge_pressed = false
+	anim = null
+
+func style(color: Color, radius = 20) -> StyleBoxFlat:
+	var s = StyleBoxFlat.new()
+	s.bg_color = color
+	s.set_corner_radius_all(radius)
+	s.set_border_width_all(2)
+	s.border_color = Color("#47718c")
+	return s
+
+func text_label(value: String, size: int) -> Label:
+	var l = Label.new()
+	l.text = value
+	l.add_theme_font_size_override("font_size", size)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+func button(value: String, callback: Callable) -> Button:
+	var b = Button.new()
+	b.text = value
+	b.custom_minimum_size = Vector2(0, 78)
+	b.add_theme_font_size_override("font_size", 28)
+	b.add_theme_stylebox_override("normal", style(Color("#183c54")))
+	b.add_theme_stylebox_override("pressed", style(Color("#ad6334")))
+	b.add_theme_stylebox_override("hover", style(Color("#285671")))
+	b.pressed.connect(callback)
+	return b
+
+func new_ui() -> Control:
+	ui = CanvasLayer.new()
+	add_child(ui)
+	var root = Control.new()
+	ui.add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return root
+
+func show_menu():
+	clear_game()
+	var root = new_ui()
+	var bg = ColorRect.new()
+	bg.color = Color("#0c1729")
+	root.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center = MarginContainer.new()
+	root.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left","right","top","bottom"]:
+		center.add_theme_constant_override("margin_" + side, 36)
+	var column = VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 20)
+	center.add_child(column)
+	var emblem = text_label("◆", 112)
+	emblem.modulate = Color("#64dfff")
+	column.add_child(emblem)
+	var title = text_label("K A Y R O", 72)
+	title.modulate = Color("#f1b870")
+	column.add_child(title)
+	column.add_child(text_label("LES FRAGMENTS DE L'INFINI", 28))
+	column.add_child(text_label("DIX MONDES • UNE AVENTURE", 22))
+	column.add_child(button("JOUER  ›", func(): start_chapter(unlocked)))
+	column.add_child(button("CHAPITRES", func(): show_chapters()))
+	column.add_child(button("COMMANDES", func(): show_help()))
+	column.add_child(text_label("Prototype 0.1  •  Hors ligne", 21))
+
+func show_help():
+	show_menu()
+	var root = ui.get_child(0)
+	var panel = PanelContainer.new()
+	root.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.offset_left = -310
+	panel.offset_right = 310
+	panel.offset_top = -260
+	panel.offset_bottom = 260
+	panel.add_theme_stylebox_override("panel", style(Color("#10283e")))
+	var col = VBoxContainer.new()
+	panel.add_child(col)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	var info = text_label("COMMANDES\n\nFlèches : déplacement\nSAUT : double saut\nFRAPPE : attaque de zone\nDASH : esquive\n\nPC : ZQSD / WASD, espace, F, Maj", 25)
+	col.add_child(info)
+	col.add_child(button("RETOUR", show_menu))
+
+func show_chapters():
+	clear_game()
+	var root = new_ui()
+	var bg = ColorRect.new()
+	bg.color = Color("#0c1729")
+	root.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var scroll = ScrollContainer.new()
+	root.add_child(scroll)
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 32
+	scroll.offset_right = -32
+	scroll.offset_top = 30
+	scroll.offset_bottom = -30
+	var col = VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 12)
+	scroll.add_child(col)
+	col.add_child(text_label("LES DIX MONDES", 40))
+	for i in range(CHAPTERS.size()):
+		var b = button("%02d  ·  %s" % [i+1, CHAPTERS[i][0]], start_chapter.bind(i))
+		b.disabled = i > unlocked
+		col.add_child(b)
+	col.add_child(button("RETOUR", show_menu))
+
+func mat(color: Color, emission = false) -> StandardMaterial3D:
+	var m = StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 0.78
+	if emission:
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = 1.3
+	return m
+
+func mesh(parent: Node3D, shape: Mesh, position: Vector3, material: Material) -> MeshInstance3D:
+	var instance = MeshInstance3D.new()
+	instance.mesh = shape
+	instance.material_override = material
+	parent.add_child(instance)
+	instance.position = position
+	return instance
+
+func box(parent: Node3D, position: Vector3, size: Vector3, color: Color, solid = false, glow = false) -> Node3D:
+	var node = StaticBody3D.new() if solid else Node3D.new()
+	parent.add_child(node)
+	node.position = position
+	var shape = BoxMesh.new()
+	shape.size = size
+	mesh(node, shape, Vector3.ZERO, mat(color, glow))
+	if solid:
+		var col = CollisionShape3D.new()
+		var s = BoxShape3D.new()
+		s.size = size
+		col.shape = s
+		node.add_child(col)
+	return node
+
+func start_chapter(index: int):
+	clear_game()
+	chapter = clampi(index,0,9)
+	hp = 100
+	wave = 0
+	shards = 0
+	jumps = 0
+	attack_timer = 0.0
+	dodge_timer = 0.0
+	invuln = 0.0
+	notice_timer = 0.0
+	boss_defeated = false
+	facing = Vector3(0,0,-1)
+	checkpoint = Vector3(0, 1.0, 3)
+	world = Node3D.new()
+	add_child(world)
+	build_world()
+	build_player()
+	build_hud()
+	active = true
+	notify("Avance vers le fragment", 3.0)
+
+func build_world():
+	var accent: Color = CHAPTERS[chapter][2]
+	var ground: Color = CHAPTERS[chapter][3]
+	var sky = WorldEnvironment.new()
+	var environment = Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = ground.darkened(0.35)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = accent.lerp(Color.WHITE, 0.65)
+	environment.ambient_light_energy = 0.65
+	environment.fog_enabled = true
+	environment.fog_light_color = ground.lightened(0.15)
+	environment.fog_density = 0.013
+	sky.environment = environment
+	world.add_child(sky)
+	var light = DirectionalLight3D.new()
+	world.add_child(light)
+	light.rotation_degrees = Vector3(-48,-35,0)
+	light.light_color = accent.lerp(Color.WHITE, 0.75)
+	light.light_energy = 1.35
+	light.shadow_enabled = true
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 72613 + chapter * 1237
+	# A linear route with three arenas and jump gaps.
+	var zs = [0,-15,-30,-44,-60,-77,-94,-111,-128]
+	for i in range(zs.size()):
+		var z: float = zs[i]
+		var width = 15.0 if i in [0,2,4,6,8] else 8.0
+		var length = 13.0 if i != 8 else 17.0
+		platforms.append(Vector3(0,0,z))
+		box(world,Vector3(0,-0.6,z),Vector3(width,1.2,length),ground,true)
+		box(world,Vector3(0,-1.45,z),Vector3(width*0.88,0.5,length*0.87),accent.darkened(0.55))
+		for sign_x in [-1,1]:
+			box(world,Vector3(sign_x*(width/2-0.18),0.05,z),Vector3(0.12,0.12,length),accent,false,true)
+			for k in range(3):
+				var x = sign_x * (width/2 + rng.randf_range(1.7,6.0))
+				var zz = z + rng.randf_range(-6,6)
+				scenery(Vector3(x,-1,zz),rng,accent,ground)
+		for k in range(3):
+			var crystal = PrismMesh.new()
+			crystal.size = Vector3(0.42,0.8,0.42)
+			mesh(world,crystal,Vector3(-2.2+k*2.2,0.65,z),mat(accent,true))
+	# Keep arena gates far enough from jump gaps.
+	gate = box(world,Vector3(0,2,-99),Vector3(14,4,0.6),accent,true,true)
+	camera = Camera3D.new()
+	world.add_child(camera)
+	camera.fov = 62
+	camera.far = 150
+	camera.current = true
+
+func scenery(p: Vector3, rng: RandomNumberGenerator, accent: Color, ground: Color):
+	var h = rng.randf_range(3.0,12.0)
+	match chapter:
+		1:
+			var trunk = CylinderMesh.new()
+			trunk.top_radius = 0.24
+			trunk.bottom_radius = 0.6
+			trunk.height = h
+			mesh(world,trunk,p+Vector3.UP*h/2,mat(Color("#4b3533")))
+			var crown = SphereMesh.new()
+			crown.radius = 1.8
+			crown.height = 3.6
+			mesh(world,crown,p+Vector3.UP*h,mat(accent.darkened(0.35)))
+		2,5,7,9:
+			var rock = PrismMesh.new()
+			rock.size = Vector3(rng.randf_range(1,3),h,rng.randf_range(1,3))
+			var m = mesh(world,rock,p+Vector3.UP*h/2,mat(accent.darkened(0.22)))
+			m.rotation.y = rng.randf_range(0,TAU)
+		4:
+			var column = CylinderMesh.new()
+			column.height = h
+			column.top_radius = 0.6
+			column.bottom_radius = 1.1
+			mesh(world,column,p+Vector3.UP*h/2,mat(ground.lightened(0.2)))
+			var orb = SphereMesh.new()
+			orb.radius = 0.8
+			orb.height = 1.6
+			mesh(world,orb,p+Vector3.UP*h,mat(accent,true))
+		_:
+			box(world,p+Vector3.UP*h/2,Vector3(rng.randf_range(1.1,3.2),h,2.2),ground.lightened(0.18))
+			box(world,p+Vector3.UP*h/2+Vector3(0,0,1.12),Vector3(0.15,h*0.82,0.12),accent,false,true)
+
+func body_at(p: Vector3, radius: float, height: float) -> CharacterBody3D:
+	var body = CharacterBody3D.new()
+	world.add_child(body)
+	body.position = p
+	var collision = CollisionShape3D.new()
+	var capsule = CapsuleShape3D.new()
+	capsule.radius = radius
+	capsule.height = height
+	collision.shape = capsule
+	collision.position.y = height/2.0
+	body.add_child(collision)
+	return body
+
+func fallback_character(parent: Node3D, color: Color, big = false) -> Node3D:
+	var model = Node3D.new()
+	parent.add_child(model)
+	var torso = CapsuleMesh.new()
+	torso.radius = 0.34 if not big else 0.65
+	torso.height = 1.2 if not big else 2.0
+	mesh(model,torso,Vector3(0,0.82 if not big else 1.3,0),mat(color))
+	var head = SphereMesh.new()
+	head.radius = 0.26 if not big else 0.48
+	head.height = head.radius*2
+	mesh(model,head,Vector3(0,1.58 if not big else 2.5,0),mat(color.lightened(0.35)))
+	var light = BoxMesh.new()
+	light.size = Vector3(0.28,0.13,0.1)
+	mesh(model,light,Vector3(0,1.58 if not big else 2.5,head.radius),mat(Color("#5df4ff"),true))
+	for sx in [-1,1]:
+		var limb = CapsuleMesh.new()
+		limb.radius = 0.12 if not big else 0.25
+		limb.height = 0.65 if not big else 1.1
+		mesh(model,limb,Vector3(sx*(0.43 if not big else 0.85),0.95 if not big else 1.5,0),mat(color.darkened(0.24)))
+	return model
+
+func attach_model(body: Node3D, scene: PackedScene, color: Color, big = false) -> Node3D:
+	if scene != null and not big:
+		var instance = scene.instantiate() as Node3D
+		if instance != null:
+			body.add_child(instance)
+			return instance
+	return fallback_character(body,color,big)
+
+func find_anim(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node
+	for child in node.get_children():
+		var found = find_anim(child)
+		if found != null:
+			return found
+	return null
+
+func play_clip(a: AnimationPlayer, clip: String):
+	if a == null:
+		return
+	if a.current_animation == clip and a.is_playing():
+		return
+	if a.has_animation(clip):
+		if clip in ["idle","walk","run"]:
+			a.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+		a.play(clip,0.15)
+
+func build_player():
+	player = body_at(checkpoint,0.32,1.8)
+	player.collision_layer = 2
+	player.collision_mask = 1
+	visual = attach_model(player,hero_scene,Color("#397fd5"))
+	anim = find_anim(visual)
+	play_clip(anim,"idle")
+
+func make_mob(p: Vector3,boss = false):
+	var b = body_at(p,0.65 if boss else 0.32,2.8 if boss else 1.8)
+	b.collision_layer = 4
+	b.collision_mask = 1
+	var v = attach_model(b,enemy_scene,Color("#df7040") if not boss else CHAPTERS[chapter][2],boss)
+	mobs.append({"body":b,"visual":v,"anim":find_anim(v),"hp":180 if boss else 35,"boss":boss,"cooldown":1.0})
+	
+func notify(value: String, seconds = 2.0):
+	message.text = value
+	notice_timer = seconds
+
+func build_hud():
+	var root = new_ui()
+	var top = VBoxContainer.new()
+	root.add_child(top)
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 18
+	top.offset_right = -18
+	top.offset_top = 18
+	var title = text_label("%02d · %s — %s" % [chapter+1, CHAPTERS[chapter][0], CHAPTERS[chapter][1]],25)
+	top.add_child(title)
+	hud = text_label("",26)
+	top.add_child(hud)
+	message = text_label("",25)
+	message.modulate = Color("#eec16a")
+	top.add_child(message)
+	var pause = button("MENU",show_menu)
+	pause.custom_minimum_size = Vector2(130,58)
+	pause.add_theme_font_size_override("font_size",20)
+	root.add_child(pause)
+	pause.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pause.offset_left = -146
+	pause.offset_right = -16
+	pause.offset_top = 136
+	pause.offset_bottom = 194
+	controls = Control.new()
+	root.add_child(controls)
+	controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	controls.offset_top = -300
+	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	touch_button("↑",Vector2(92,20),Vector2(88,80),Vector2(0,-1),"")
+	touch_button("←",Vector2(10,106),Vector2(88,80),Vector2(-1,0),"")
+	touch_button("↓",Vector2(92,190),Vector2(88,80),Vector2(0,1),"")
+	touch_button("→",Vector2(174,106),Vector2(88,80),Vector2(1,0),"")
+	touch_button("SAUT",Vector2(520,25),Vector2(160,84),Vector2.ZERO,"jump")
+	touch_button("FRAPPE",Vector2(520,122),Vector2(160,84),Vector2.ZERO,"attack")
+	touch_button("DASH",Vector2(356,180),Vector2(150,80),Vector2.ZERO,"dodge")
+
+func touch_button(label: String,pos: Vector2, dimensions: Vector2,dir: Vector2,action: String):
+	# TouchScreenButton supports simultaneous touches; visual overlay ignores mouse.
+	var b = TouchScreenButton.new()
+	var s = RectangleShape2D.new()
+	s.size = dimensions
+	b.shape = s
+	b.shape_centered = false
+	controls.add_child(b)
+	b.position = pos
+	var panel = Panel.new()
+	controls.add_child(panel)
+	panel.position = pos
+	panel.size = dimensions
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel",style(Color(0.05,0.17,0.27,0.8),18))
+	var l = text_label(label,24)
+	panel.add_child(l)
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.pressed.connect(func():
+		if action == "jump": jump_pressed = true
+		elif action == "attack": attack_pressed = true
+		elif action == "dodge": dodge_pressed = true
+		else: touch_dirs[label] = dir)
+	b.released.connect(func(): touch_dirs.erase(label))
+
+func _physics_process(delta):
+	if not active:
+		return
+	elapsed += delta
+	attack_timer = maxf(0,attack_timer-delta)
+	dodge_timer = maxf(0,dodge_timer-delta)
+	invuln = maxf(0,invuln-delta)
+	notice_timer = maxf(0,notice_timer-delta)
+	if notice_timer == 0: message.text = ""
+	var direction = Vector2.ZERO
+	for d in touch_dirs.values(): direction += d
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_UP): direction.y -= 1
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): direction.y += 1
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1
+	direction = direction.limit_length(1)
+	if player.is_on_floor(): jumps = 0
+	else: player.velocity.y -= GRAVITY*delta
+	if jump_pressed and jumps < 2:
+		player.velocity.y = 8.0
+		jumps += 1
+		play_clip(anim,"jump")
+	jump_pressed = false
+	if direction.length() > 0.05:
+		facing = Vector3(direction.x,0,direction.y).normalized()
+		visual.rotation.y = atan2(facing.x,facing.z)
+	if dodge_pressed and dodge_timer <= 0:
+		dodge_timer = 0.28
+		invuln = 0.45
+		play_clip(anim,"dodge")
+	dodge_pressed = false
+	var motion = facing*17.0 if dodge_timer > 0 else Vector3(direction.x,0,direction.y)*SPEED
+	player.velocity.x = motion.x
+	player.velocity.z = motion.z
+	if attack_pressed and attack_timer <= 0:
+		attack_timer = 0.45
+		play_clip(anim,"attack_melee")
+		for mob in mobs:
+			if mob.body.global_position.distance_to(player.global_position) < 3.1:
+				mob.hp -= 35
+	attack_pressed = false
+	if attack_timer == 0 and dodge_timer == 0 and player.is_on_floor():
+		play_clip(anim,"run" if direction.length()>0.05 else "idle")
+	player.move_and_slide()
+	if player.position.y < -10:
+		player.position = checkpoint
+		player.velocity = Vector3.ZERO
+		hp -= 10
+	var target = player.global_position + Vector3(0,7.6,10.5)
+	camera.position = camera.position.lerp(target,minf(delta*6.0,1))
+	camera.look_at(player.global_position+Vector3(0,0.8,-2.5))
+	update_encounters(delta)
+	hud.text = "VIE %d   ·   VAGUE %d/3   ·   FRAGMENT %d/1" % [maxi(hp,0),mini(wave,3),shards]
+	if hp <= 0:
+		start_chapter(chapter)
+
+func _unhandled_key_input(event):
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_SPACE: jump_pressed = true
+			KEY_F: attack_pressed = true
+			KEY_SHIFT: dodge_pressed = true
+			KEY_ESCAPE: show_menu()
+
+func update_encounters(delta):
+	var z = player.position.z
+	if mobs.is_empty():
+		if wave == 0 and z < -24:
+			spawn_wave(1,-30,4)
+		elif wave == 1 and z < -53:
+			spawn_wave(2,-60,6)
+		elif wave == 2 and z < -86:
+			spawn_wave(3,-94,8)
+		elif wave == 3 and z < -116 and not boss_defeated:
+			wave = 4
+			make_mob(Vector3(0,0.1,-130),true)
+			notify("BOSS : "+str(CHAPTERS[chapter][4]),4.0)
+	for i in range(mobs.size()-1,-1,-1):
+		var mob = mobs[i]
+		var b: CharacterBody3D = mob.body
+		if mob.hp <= 0 or b.position.y < -12:
+			if mob.boss:
+				boss_defeated = true
+				shards = 1
+				notify("Fragment récupéré ! Avance vers le portail.",4.0)
+			b.queue_free()
+			mobs.remove_at(i)
+			if mobs.is_empty() and wave == 3 and is_instance_valid(gate):
+				gate.queue_free()
+				notify("Passage ouvert",2.5)
+			continue
+		var d = player.position-b.position
+		d.y = 0
+		var dist = d.length()
+		var move = d.normalized()
+		if not b.is_on_floor(): b.velocity.y -= GRAVITY*delta
+		b.velocity.x = move.x*3.1 if dist>1.5 else 0
+		b.velocity.z = move.z*3.1 if dist>1.5 else 0
+		mob.visual.rotation.y = atan2(move.x,move.z)
+		mob.cooldown -= delta
+		if dist < (2.4 if mob.boss else 1.6) and mob.cooldown <= 0:
+			play_clip(mob.anim,"attack_melee")
+			mob.cooldown = 1.3
+			if invuln <= 0:
+				hp -= 18 if mob.boss else 6
+				invuln = 0.45
+		elif dist>1.8:
+			play_clip(mob.anim,"run")
+		b.move_and_slide()
+	if boss_defeated and z < -132:
+		finish_chapter()
+
+func spawn_wave(n: int,z: float,count: int):
+	wave = n
+	checkpoint = Vector3(0,0.1,z+4)
+	for i in range(count):
+		var x = (float(i%4)-1.5)*2.1
+		make_mob(Vector3(x,0.1,z-2-float(i/4)*1.5))
+	notify("VAGUE %d : %d ennemis" % [n,count],3.0)
+
+func finish_chapter():
+	active = false
+	unlocked = maxi(unlocked,mini(chapter+1,9))
+	var cfg = ConfigFile.new()
+	cfg.set_value("progress","unlocked",unlocked)
+	cfg.save(SAVE)
+	var root = ui.get_child(0)
+	var panel = PanelContainer.new()
+	root.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.offset_left = -305
+	panel.offset_right = 305
+	panel.offset_top = -150
+	panel.offset_bottom = 150
+	panel.add_theme_stylebox_override("panel",style(Color("#123044")))
+	var col = VBoxContainer.new()
+	panel.add_child(col)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_child(text_label("FRAGMENT RÉCUPÉRÉ",32))
+	if chapter < 9:
+		col.add_child(button("MONDE SUIVANT",start_chapter.bind(chapter+1)))
+	else:
+		col.add_child(text_label("LE CŒUR DE L'INFINI EST RESTAURÉ",22))
+	col.add_child(button("ACCUEIL",show_menu))

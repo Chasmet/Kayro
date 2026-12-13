@@ -1,0 +1,15 @@
+name: Godot validation
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import project
+        run: godot --headless --editor --path . --import --quit
+      - name: Start menu
+        run: godot --headless --path . --quit-after 120
