@@ -1,4 +1,4 @@
-"""Publish the explicitly approved 0.1.4 test update, only if signing matches 0.1.3."""
+"""Publish the explicitly approved 0.1.5 test update, only if signing matches 0.1.4."""
 import hashlib
 import io
 import json
@@ -11,9 +11,9 @@ import urllib.error
 import zipfile
 
 API = "https://api.github.com/repos/Chasmet/Kayro"
-TAG = "v0.1.4"
+TAG = "v0.1.5"
 APK = pathlib.Path("build/KAYRO-debug.apk")
-BASE_ARTIFACT = 16697834751
+BASE_ARTIFACT = 16699081521
 TOKEN = os.environ["GH_TOKEN"]
 HEAD = os.environ["GITHUB_SHA"]
 
@@ -49,7 +49,7 @@ def main():
         old.write_bytes(z.read(names[0]))
     if signer(old) != signer(APK):
         raise RuntimeError("Signing mismatch: not publishing an incompatible update")
-    print("Signing certificate matches installed test version 0.1.3.")
+    print("Signing certificate matches installed test version 0.1.4.")
     try:
         existing = json.loads(api(API + "/releases/tags/" + TAG))
     except urllib.error.HTTPError as ex:
@@ -63,8 +63,8 @@ def main():
         raise RuntimeError("Existing incomplete release: inspect before retrying")
     release = json.loads(api(API + "/releases", json.dumps({
         "tag_name": TAG, "target_commitish": HEAD,
-        "name": "KAYRO 0.1.4 — Version de test Android",
-        "body": "Prototype de test signé avec le certificat debug de la 0.1.3. Commandes à pied, poings et pieds alternés, double coup de pied, sprint, accroupi et esquives latérales. Pas une version Play Store. Installation manuelle confirmée par Android. Tests sur téléphone réel encore requis.",
+        "name": "KAYRO 0.1.5 — Version de test Android",
+        "body": "Prototype de test signé avec le certificat debug de la 0.1.4. Combat : clips spécifiques, impacts différés, double pied et annulation par esquive. Pas une version Play Store. Installation manuelle confirmée par Android. Tests sur téléphone réel encore requis.",
         "draft": True, "prerelease": False
     }).encode(), "POST"))
     upload = release["upload_url"].split("{")[0] + "?name=KAYRO.apk"

@@ -33,8 +33,11 @@ func action_rect(action: String) -> Rect2:
 	if index < 6:
 		var w = (width-10)/2
 		return Rect2(x + (index%2)*(w+10),size.y-442+floori(index/2.0)*106,w,96)
-	var w = (width-20)/3
-	return Rect2(x+(index-6)*(w+10),size.y-124,w,86)
+	var side = (width-20)*0.28
+	var middle = width-20-2*side
+	if index == 6: return Rect2(x,size.y-124,side,86)
+	if index == 7: return Rect2(x+side+10,size.y-124,middle,86)
+	return Rect2(x+side+middle+20,size.y-124,side,86)
 
 func action_center(action: String) -> Vector2:
 	return action_rect(action).get_center()

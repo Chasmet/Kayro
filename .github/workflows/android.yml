@@ -53,6 +53,13 @@ jobs:
           grep -q KAYRO_TOUCH_CAMERA_OK /tmp/kayro-touch-release.log
           grep -q KAYRO_COMBAT_INPUT_OK /tmp/kayro-touch-release.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-touch-release.log
+      - name: Validate actual combat clips and hit timing
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/combat_animation_smoke.gd 2>&1 | tee /tmp/kayro-combat.log
+          grep -q KAYRO_COMBAT_ANIMATION_OK /tmp/kayro-combat.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-combat.log
       - name: Install release publisher runtime
         if: github.ref == 'refs/heads/main'
         shell: bash
@@ -62,11 +69,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.4
+      - name: Publish compatible test update v0.1.5
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.4"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.5"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py

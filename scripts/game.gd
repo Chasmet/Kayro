@@ -68,6 +68,9 @@ var dodge_vector = Vector3.ZERO
 var sprinting = false
 var crouching = false
 var last_attack = ""
+var last_attack_clip = ""
+var pending_hit = ""
+var hit_delay = 0.0
 var last_dodge = ""
 var jump_pressed = false
 var dodge_pressed = false
@@ -108,6 +111,11 @@ func clear_game():
 	move_touch = Vector2.ZERO
 	attack_pressed = false
 	attack_queue.clear()
+	pending_hit = ""
+	hit_delay = 0.0
+	last_attack = ""
+	last_attack_clip = ""
+	last_dodge = ""
 	sprinting = false
 	crouching = false
 	dodge_side = 0
@@ -444,6 +452,7 @@ func build_player():
 	visual.rotation.y = PI
 	update_camera(1.0)
 	anim = find_anim(visual)
+	prepare_combat_clips()
 	play_clip(anim,"idle")
 	if companion_scene != null:
 		companion = companion_scene.instantiate() as Node3D
@@ -516,7 +525,8 @@ func _physics_process(delta):
 	if jump_pressed and jumps < 2:
 		player.velocity.y = 8.0
 		jumps += 1
-		play_clip(anim,"jump")
+		if attack_timer <= 0 and dodge_timer <= 0:
+			play_clip(anim,"jump")
 	jump_pressed = false
 	if direction.length() > 0.05:
 		facing = Vector3(direction.x,0,direction.y).normalized()
@@ -526,8 +536,10 @@ func _physics_process(delta):
 		invuln = 0.45
 		dodge_vector = Vector3(float(dodge_side),0,0) if dodge_side != 0 else facing
 		last_dodge = "dodge_left" if dodge_side < 0 else ("dodge_right" if dodge_side > 0 else "dodge")
+		cancel_attack()
 		play_first_clip(anim,[last_dodge,"dodge","roll"])
 	dodge_pressed = false
+	advance_attack_hit(delta)
 	var speed = SPEED * (1.55 if sprinting else (0.46 if crouching else 1.0))
 	var motion = dodge_vector*13.0 if dodge_timer > 0 else Vector3(direction.x,0,direction.y)*speed
 	player.velocity.x = motion.x
@@ -744,7 +756,8 @@ func on_foot_action(action: String):
 			dodge_side = -1 if action == "dodge_left" else (1 if action == "dodge_right" else 0)
 			dodge_pressed = true
 		"punch_left","punch_right","kick_left","kick_right","double_kick":
-			if attack_queue.size() < 3:
+			var required = 2 if action == "double_kick" else 1
+			if attack_queue.size() + required <= 3:
 				if action == "double_kick":
 					attack_queue.append("kick_left")
 					attack_queue.append("kick_right")
@@ -760,15 +773,43 @@ func play_first_clip(a: AnimationPlayer, candidates: Array) -> String:
 			return clip
 	return ""
 
+# The imported GLB calls its non-left kick "kick". Keep the original and
+# expose a separate named clip to the combat controller (visual side audit pending).
+func prepare_combat_clips():
+	if anim == null or anim.has_animation("kick_right") or not anim.has_animation("kick"):
+		return
+	if anim.has_animation_library(""):
+		var library = anim.get_animation_library("")
+		library.add_animation("kick_right", anim.get_animation("kick").duplicate(true) as Animation)
+
 func execute_attack(action: String):
 	last_attack = action
+	last_attack_clip = ""
 	var candidates = [action]
 	if action == "kick_right": candidates.append("kick")
 	candidates.append("attack_melee")
-	var used = play_first_clip(anim,candidates)
+	if anim != null:
+		for clip in candidates:
+			if anim.has_animation(clip):
+				last_attack_clip = clip
+				anim.get_animation(clip).loop_mode = Animation.LOOP_NONE
+				anim.stop()
+				anim.play(clip, 0.08)
+				break
 	attack_timer = 0.43 if action.begins_with("punch") else 0.58
-	if not used.is_empty():
-		attack_timer = clampf(anim.get_animation(used).length*0.8,0.25,1.2)
+	if not last_attack_clip.is_empty():
+		attack_timer = maxf(0.25, anim.get_animation(last_attack_clip).length)
+	pending_hit = action
+	hit_delay = attack_timer * 0.38
+
+func advance_attack_hit(delta: float):
+	if pending_hit.is_empty():
+		return
+	hit_delay -= delta
+	if hit_delay > 0.0:
+		return
+	var action = pending_hit
+	pending_hit = ""
 	var damage = 18 if action.begins_with("punch") else 26
 	var reach = 2.4 if action.begins_with("punch") else 3.0
 	for mob in mobs:
@@ -776,3 +817,10 @@ func execute_attack(action: String):
 		var flat = Vector3(offset.x,0,offset.z)
 		if absf(offset.y)<1.9 and flat.length() <= reach and (flat.length()<0.5 or facing.dot(flat.normalized()) > -0.15):
 			mob.hp -= damage
+
+func cancel_attack():
+	pending_hit = ""
+	hit_delay = 0.0
+	attack_timer = 0.0
+	attack_queue.clear()
+	attack_pressed = false
