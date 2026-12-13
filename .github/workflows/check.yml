@@ -20,3 +20,10 @@ jobs:
           godot --headless --path . --script res://tests/world_smoke.gd 2>&1 | tee /tmp/kayro-test.log
           test "$(grep -c KAYRO_SMOKE_OK /tmp/kayro-test.log)" -eq 10
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-test.log
+      - name: Test offline update settings and release filtering
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/update_smoke.gd 2>&1 | tee /tmp/kayro-updates.log
+          grep -q KAYRO_UPDATE_SMOKE_OK /tmp/kayro-updates.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-updates.log

@@ -15,10 +15,16 @@ const CHAPTERS = [
 const HERO_PATH = "res://assets/characters/main/kayro.glb"
 const ENEMY_PATH = "res://assets/characters/enemies/krazek.glb"
 const COMPANION_PATH = "res://assets/characters/main/neox.glb"
+const UpdateService = preload("res://scripts/update_service.gd")
 const SAVE = "user://kayro.cfg"
 const GRAVITY = 22.0
 const SPEED = 7.0
 
+var updates: Node
+var update_status: Label
+var update_check_button: Button
+var update_download_button: Button
+var update_menu_notice: Label
 var chapter = 0
 var unlocked = 0
 var world: Node3D
@@ -59,6 +65,9 @@ var dodge_pressed = false
 var facing = Vector3(0, 0, -1)
 
 func _ready():
+	updates = UpdateService.new()
+	add_child(updates)
+	updates.changed.connect(refresh_update_ui)
 	var config = ConfigFile.new()
 	if config.load(SAVE) == OK:
 		unlocked = clampi(int(config.get_value("progress", "unlocked", 0)), 0, 9)
@@ -69,9 +78,15 @@ func _ready():
 	if ResourceLoader.exists(ENEMY_PATH):
 		enemy_scene = load(ENEMY_PATH) as PackedScene
 	show_menu()
+	if updates.auto_check and DisplayServer.get_name() != "headless":
+		updates.check()
 
 func clear_game():
 	active = false
+	update_status = null
+	update_check_button = null
+	update_download_button = null
+	update_menu_notice = null
 	if is_instance_valid(world):
 		remove_child(world)
 		world.queue_free()
@@ -157,8 +172,13 @@ func show_menu():
 	column.add_child(text_label("DIX MONDES • UNE AVENTURE", 22))
 	column.add_child(button("JOUER  ›", func(): start_chapter(unlocked)))
 	column.add_child(button("CHAPITRES", func(): show_chapters()))
+	column.add_child(button("RÉGLAGES", show_settings))
 	column.add_child(button("COMMANDES", func(): show_help()))
-	column.add_child(text_label("Prototype 0.1  •  Hors ligne", 21))
+	column.add_child(text_label("Version " + updates.installed_version() + "  •  Hors ligne", 21))
+	update_menu_notice = text_label("", 20)
+	update_menu_notice.modulate = Color("#6deaff")
+	column.add_child(update_menu_notice)
+	refresh_update_ui()
 
 func show_help():
 	show_menu()
@@ -641,3 +661,57 @@ func finish_chapter():
 	else:
 		col.add_child(text_label("LE CŒUR DE L'INFINI EST RESTAURÉ",22))
 	col.add_child(button("ACCUEIL",show_menu))
+
+func show_settings():
+	clear_game()
+	var root = new_ui()
+	var bg = ColorRect.new()
+	bg.color = Color("#0c1729")
+	root.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var scroll = ScrollContainer.new()
+	root.add_child(scroll)
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 32
+	scroll.offset_right = -32
+	scroll.offset_top = 48
+	scroll.offset_bottom = -48
+	var col = VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation",24)
+	scroll.add_child(col)
+	col.add_child(text_label("RÉGLAGES", 44))
+	col.add_child(text_label("MISES À JOUR", 32))
+	col.add_child(text_label("Version installée : " + updates.installed_version(), 24))
+	var automatic = CheckButton.new()
+	automatic.text = "Vérifier au démarrage"
+	automatic.add_theme_font_size_override("font_size",26)
+	automatic.custom_minimum_size = Vector2(0,84)
+	automatic.button_pressed = updates.auto_check
+	automatic.toggled.connect(updates.set_automatic)
+	col.add_child(automatic)
+	update_check_button = button("RECHERCHER UNE MISE À JOUR", updates.check)
+	update_check_button.add_theme_font_size_override("font_size",24)
+	col.add_child(update_check_button)
+	update_status = text_label("",24)
+	update_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	update_status.custom_minimum_size = Vector2(0,130)
+	col.add_child(update_status)
+	update_download_button = button("TÉLÉCHARGER L'APK OFFICIEL", updates.open_download)
+	update_download_button.add_theme_font_size_override("font_size",24)
+	col.add_child(update_download_button)
+	var help = text_label("Internet uniquement pour les mises à jour. Installation après confirmation Android. La signature doit rester identique pour préserver la progression.",22)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(help)
+	col.add_child(button("RETOUR", show_menu))
+	refresh_update_ui()
+
+func refresh_update_ui():
+	if is_instance_valid(update_status):
+		update_status.text = updates.status
+	if is_instance_valid(update_check_button):
+		update_check_button.disabled = updates.checking
+	if is_instance_valid(update_download_button):
+		update_download_button.disabled = updates.download_url.is_empty()
+	if is_instance_valid(update_menu_notice):
+		update_menu_notice.text = "" if updates.available_version.is_empty() else "Mise à jour " + updates.available_version + " disponible dans Réglages"

@@ -1,0 +1,4 @@
+# Mises à jour
+Version 0.1.2 : Réglages > Mises à jour. Recherche manuelle et vérification au démarrage facultative, désactivée par défaut. Réglage enregistré séparément de la progression. Aucun accès réseau requis pour jouer.
+API publique GitHub Releases latest. Versions stables vMAJEUR.MINEUR.CORRECTIF uniquement, APK nommé KAYRO.apk, lien exact vers Chasmet/Kayro. Le navigateur système télécharge l'APK ; Android demande l'autorisation et la confirmation de l'installation. Pas d'installation silencieuse.
+Les builds CI actuels sont des APK debug, pas des releases de distribution. Pour publier, utiliser une signature de production stable, versionCode croissant, package com.sync30.kayro inchangé et fichier KAYRO.apk sur une release publique. Ne jamais déposer la clé privée dans GitHub. Une mise à jour signée différemment est refusée par Android. Pas de release publique à la date d'intégration.
