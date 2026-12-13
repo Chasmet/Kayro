@@ -1,0 +1,31 @@
+name: Android prototype APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure export templates
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config/godot"
+          if [ "$HOME" != /root ]; then
+            cp -a /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/"
+            cp -a /root/.config/godot/. "$HOME/.config/godot/"
+          fi
+          mkdir -p build
+      - name: Import
+        run: godot --headless --editor --path . --import --quit
+      - name: Build debug APK
+        run: godot --headless --path . --export-debug Android build/KAYRO-debug.apk
+      - name: Check APK
+        run: test -s build/KAYRO-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KAYRO-Android-prototype
+          path: build/KAYRO-debug.apk
+          if-no-files-found: error

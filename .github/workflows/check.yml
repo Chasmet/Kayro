@@ -13,3 +13,10 @@ jobs:
         run: godot --headless --editor --path . --import --quit
       - name: Start menu
         run: godot --headless --path . --quit-after 120
+      - name: Test ten worlds and spawn waves
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path . --script res://tests/world_smoke.gd 2>&1 | tee /tmp/kayro-test.log
+          test "$(grep -c KAYRO_SMOKE_OK /tmp/kayro-test.log)" -eq 10
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-test.log
