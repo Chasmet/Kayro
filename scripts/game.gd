@@ -14,6 +14,7 @@ const CHAPTERS = [
 ]
 const HERO_PATH = "res://assets/characters/main/kayro.glb"
 const ENEMY_PATH = "res://assets/characters/enemies/krazek.glb"
+const COMPANION_PATH = "res://assets/characters/main/neox.glb"
 const SAVE = "user://kayro.cfg"
 const GRAVITY = 22.0
 const SPEED = 7.0
@@ -32,6 +33,9 @@ var menu: Control
 var controls: Control
 var enemy_scene: PackedScene
 var hero_scene: PackedScene
+var companion_scene: PackedScene
+var companion: Node3D
+var companion_anim: AnimationPlayer
 var mobs: Array[Dictionary] = []
 var platforms: Array[Vector3] = []
 var active = false
@@ -60,6 +64,8 @@ func _ready():
 		unlocked = clampi(int(config.get_value("progress", "unlocked", 0)), 0, 9)
 	if ResourceLoader.exists(HERO_PATH):
 		hero_scene = load(HERO_PATH) as PackedScene
+	if ResourceLoader.exists(COMPANION_PATH):
+		companion_scene = load(COMPANION_PATH) as PackedScene
 	if ResourceLoader.exists(ENEMY_PATH):
 		enemy_scene = load(ENEMY_PATH) as PackedScene
 	show_menu()
@@ -119,8 +125,11 @@ func new_ui() -> Control:
 func show_menu():
 	clear_game()
 	var root = new_ui()
-	var bg = ColorRect.new()
-	bg.color = Color("#0c1729")
+	var bg = TextureRect.new()
+	bg.texture = preload("res://assets/ui/menu_background.svg")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center = MarginContainer.new()
@@ -132,11 +141,17 @@ func show_menu():
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_theme_constant_override("separation", 20)
 	center.add_child(column)
-	var emblem = text_label("◆", 112)
-	emblem.modulate = Color("#64dfff")
+	var emblem = TextureRect.new()
+	emblem.texture = preload("res://assets/ui/icon.svg")
+	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	emblem.custom_minimum_size = Vector2(0,164)
 	column.add_child(emblem)
-	var title = text_label("K A Y R O", 72)
-	title.modulate = Color("#f1b870")
+	var title = TextureRect.new()
+	title.texture = preload("res://assets/ui/logo.svg")
+	title.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	title.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	title.custom_minimum_size = Vector2(0,180)
 	column.add_child(title)
 	column.add_child(text_label("LES FRAGMENTS DE L'INFINI", 28))
 	column.add_child(text_label("DIX MONDES • UNE AVENTURE", 22))
@@ -393,6 +408,13 @@ func build_player():
 	visual = attach_model(player,hero_scene,Color("#397fd5"))
 	anim = find_anim(visual)
 	play_clip(anim,"idle")
+	if companion_scene != null:
+		companion = companion_scene.instantiate() as Node3D
+		if companion != null:
+			world.add_child(companion)
+			companion.position = player.position + Vector3(1.0,0,1.3)
+			companion.scale = Vector3.ONE * 0.5
+			companion_anim = find_anim(companion)
 
 func make_mob(p: Vector3,boss = false):
 	var b = body_at(p,0.65 if boss else 0.32,2.8 if boss else 1.8)
@@ -513,6 +535,12 @@ func _physics_process(delta):
 	if attack_timer == 0 and dodge_timer == 0 and player.is_on_floor():
 		play_clip(anim,"run" if direction.length()>0.05 else "idle")
 	player.move_and_slide()
+	if is_instance_valid(companion):
+		var follow = player.position - facing * 1.4 + Vector3(0.7,0,0)
+		var distance = companion.position.distance_to(follow)
+		companion.position = companion.position.move_toward(follow, delta * 8.0)
+		companion.rotation.y = visual.rotation.y
+		play_clip(companion_anim,"run" if distance > 0.2 else "idle")
 	if player.position.y < -10:
 		player.position = checkpoint
 		player.velocity = Vector3.ZERO
