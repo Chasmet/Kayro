@@ -15,6 +15,7 @@ const CHAPTERS = [
 const HERO_PATH = "res://assets/characters/main/kayro.glb"
 const ENEMY_PATH = "res://assets/characters/enemies/krazek.glb"
 const COMPANION_PATH = "res://assets/characters/main/neox.glb"
+const TouchControls = preload("res://scripts/touch_controls.gd")
 const UpdateService = preload("res://scripts/update_service.gd")
 const SAVE = "user://kayro.cfg"
 const GRAVITY = 22.0
@@ -42,13 +43,14 @@ var hero_scene: PackedScene
 var companion_scene: PackedScene
 var companion: Node3D
 var companion_anim: AnimationPlayer
+var companion_floor_offset: float = 0.0
 var mobs: Array[Dictionary] = []
 var platforms: Array[Vector3] = []
 var active = false
 var hp = 100
 var wave = 0
 var shards = 0
-var checkpoint = Vector3(0, 1.0, 3)
+var checkpoint = Vector3(0, 0.1, 3)
 var gate: Node3D
 var move_touch = Vector2.ZERO
 var touch_dirs: Dictionary = {}
@@ -324,7 +326,7 @@ func build_world():
 	gate = box(world,Vector3(0,2,-99),Vector3(14,4,0.6),accent,true,true)
 	camera = Camera3D.new()
 	world.add_child(camera)
-	camera.fov = 62
+	camera.fov = 50
 	camera.far = 150
 	camera.current = true
 
@@ -426,6 +428,9 @@ func build_player():
 	player.collision_layer = 2
 	player.collision_mask = 1
 	visual = attach_model(player,hero_scene,Color("#397fd5"))
+	normalize_visual(visual,1.8)
+	visual.rotation.y = PI
+	update_camera(1.0)
 	anim = find_anim(visual)
 	play_clip(anim,"idle")
 	if companion_scene != null:
@@ -433,7 +438,8 @@ func build_player():
 		if companion != null:
 			world.add_child(companion)
 			companion.position = player.position + Vector3(1.0,0,1.3)
-			companion.scale = Vector3.ONE * 0.5
+			normalize_visual(companion,0.65)
+			companion_floor_offset = companion.position.y - player.position.y
 			companion_anim = find_anim(companion)
 
 func make_mob(p: Vector3,boss = false):
@@ -441,6 +447,7 @@ func make_mob(p: Vector3,boss = false):
 	b.collision_layer = 4
 	b.collision_mask = 1
 	var v = attach_model(b,enemy_scene,Color("#df7040") if not boss else CHAPTERS[chapter][2],boss)
+	if not boss: normalize_visual(v,1.8)
 	mobs.append({"body":b,"visual":v,"anim":find_anim(v),"hp":180 if boss else 35,"boss":boss,"cooldown":1.0})
 	
 func notify(value: String, seconds = 2.0):
@@ -471,45 +478,14 @@ func build_hud():
 	pause.offset_right = -16
 	pause.offset_top = 136
 	pause.offset_bottom = 194
-	controls = Control.new()
+	controls = TouchControls.new()
 	root.add_child(controls)
-	controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	controls.offset_top = -300
-	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	touch_button("↑",Vector2(92,20),Vector2(88,80),Vector2(0,-1),"")
-	touch_button("←",Vector2(10,106),Vector2(88,80),Vector2(-1,0),"")
-	touch_button("↓",Vector2(92,190),Vector2(88,80),Vector2(0,1),"")
-	touch_button("→",Vector2(174,106),Vector2(88,80),Vector2(1,0),"")
-	touch_button("SAUT",Vector2(520,25),Vector2(160,84),Vector2.ZERO,"jump")
-	touch_button("FRAPPE",Vector2(520,122),Vector2(160,84),Vector2.ZERO,"attack")
-	touch_button("DASH",Vector2(356,180),Vector2(150,80),Vector2.ZERO,"dodge")
-
-func touch_button(label: String,pos: Vector2, dimensions: Vector2,dir: Vector2,action: String):
-	# TouchScreenButton supports simultaneous touches; visual overlay ignores mouse.
-	var b = TouchScreenButton.new()
-	var s = RectangleShape2D.new()
-	s.size = dimensions
-	b.shape = s
-	b.shape_centered = false
-	controls.add_child(b)
-	b.position = pos
-	var panel = Panel.new()
-	controls.add_child(panel)
-	panel.position = pos
-	panel.size = dimensions
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel",style(Color(0.05,0.17,0.27,0.8),18))
-	var l = text_label(label,24)
-	panel.add_child(l)
-	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.pressed.connect(func():
+	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	controls.move_changed.connect(func(value): move_touch = value)
+	controls.action_pressed.connect(func(action):
 		if action == "jump": jump_pressed = true
 		elif action == "attack": attack_pressed = true
-		elif action == "dodge": dodge_pressed = true
-		else: touch_dirs[label] = dir)
-	b.released.connect(func(): touch_dirs.erase(label))
+		elif action == "dodge": dodge_pressed = true)
 
 func _physics_process(delta):
 	if not active:
@@ -520,8 +496,7 @@ func _physics_process(delta):
 	invuln = maxf(0,invuln-delta)
 	notice_timer = maxf(0,notice_timer-delta)
 	if notice_timer == 0: message.text = ""
-	var direction = Vector2.ZERO
-	for d in touch_dirs.values(): direction += d
+	var direction = move_touch
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_UP): direction.y -= 1
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): direction.y += 1
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1
@@ -556,7 +531,7 @@ func _physics_process(delta):
 		play_clip(anim,"run" if direction.length()>0.05 else "idle")
 	player.move_and_slide()
 	if is_instance_valid(companion):
-		var follow = player.position - facing * 1.4 + Vector3(0.7,0,0)
+		var follow = player.position - facing * 1.4 + Vector3(0.7,companion_floor_offset,0)
 		var distance = companion.position.distance_to(follow)
 		companion.position = companion.position.move_toward(follow, delta * 8.0)
 		companion.rotation.y = visual.rotation.y
@@ -565,9 +540,7 @@ func _physics_process(delta):
 		player.position = checkpoint
 		player.velocity = Vector3.ZERO
 		hp -= 10
-	var target = player.global_position + Vector3(0,7.6,10.5)
-	camera.position = camera.position.lerp(target,minf(delta*6.0,1))
-	camera.look_at(player.global_position+Vector3(0,0.8,-2.5))
+	update_camera(delta)
 	update_encounters(delta)
 	hud.text = "VIE %d   ·   VAGUE %d/3   ·   FRAGMENT %d/1" % [maxi(hp,0),mini(wave,3),shards]
 	if hp <= 0:
@@ -715,3 +688,28 @@ func refresh_update_ui():
 		update_download_button.disabled = updates.download_url.is_empty()
 	if is_instance_valid(update_menu_notice):
 		update_menu_notice.text = "" if updates.available_version.is_empty() else "Mise à jour " + updates.available_version + " disponible dans Réglages"
+
+func update_camera(delta: float):
+	var focus = player.global_position + Vector3(0,1.15,-1.15)
+	var target = player.global_position + Vector3(0,2.55,4.4)
+	camera.global_position = camera.global_position.lerp(target, minf(delta*9.0,1.0))
+	camera.look_at(focus)
+
+func model_bounds(root: Node3D, node: Node) -> AABB:
+	var bounds = AABB()
+	if node is MeshInstance3D and node.mesh != null:
+		var relative = root.global_transform.affine_inverse() * node.global_transform
+		bounds = relative * node.get_aabb()
+	for child in node.get_children():
+		var other = model_bounds(root,child)
+		if other.size.length_squared() > 0.000001:
+			bounds = other if bounds.size.length_squared() < 0.000001 else bounds.merge(other)
+	return bounds
+
+func normalize_visual(node: Node3D, height: float):
+	var bounds = model_bounds(node,node)
+	if bounds.size.y < 0.001:
+		return
+	var factor = height / bounds.size.y
+	node.scale = Vector3.ONE * factor
+	node.position.y -= bounds.position.y * factor
