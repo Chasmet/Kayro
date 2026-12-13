@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -41,3 +44,19 @@ jobs:
           name: KAYRO-Android-prototype
           path: build/KAYRO-debug.apk
           if-no-files-found: error
+      - name: Validate touch and camera before publishing
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/touch_camera_smoke.gd 2>&1 | tee /tmp/kayro-touch-release.log
+          grep -q KAYRO_TOUCH_CAMERA_OK /tmp/kayro-touch-release.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-touch-release.log
+      - name: Publish compatible test update v0.1.3
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if ! grep -q 'version/name="0.1.3"' export_presets.cfg; then exit 0; fi
+          python3 tools/publish_test_update.py
