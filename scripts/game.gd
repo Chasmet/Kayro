@@ -86,6 +86,16 @@ var traversal_elapsed: float = 0.0
 var traversal_origin = Vector3.ZERO
 var traversal_cooldown: float = 0.0
 var last_traversal = ""
+var car: Node3D
+var car_spawn = Vector3(3.2,0.04,3.8)
+var car_mode = ""
+var car_request = false
+var car_timer = 0.0
+var car_shape: BoxShape3D
+var foot_shape: CapsuleShape3D
+var foot_visual_position = Vector3.ZERO
+var car_yaw = PI
+var last_vehicle_clip = ""
 
 func _ready():
 	updates = UpdateService.new()
@@ -141,6 +151,13 @@ func clear_game():
 	traversal_elapsed = 0.0
 	traversal_cooldown = 0.0
 	last_traversal = ""
+	car = null
+	car_mode = ""
+	car_request = false
+	car_timer = 0.0
+	car_shape = null
+	foot_shape = null
+	last_vehicle_clip = ""
 
 func style(color: Color, radius = 20) -> StyleBoxFlat:
 	var s = StyleBoxFlat.new()
@@ -363,6 +380,7 @@ func build_world():
 	if chapter == 0:
 		build_low_passage(accent,ground)
 		build_traversal_course(accent,ground)
+		build_test_car(accent)
 	# Keep arena gates far enough from jump gaps.
 	gate = box(world,Vector3(0,2,-99),Vector3(14,4,0.6),accent,true,true)
 	camera = Camera3D.new()
@@ -584,6 +602,7 @@ func play_clip(a: AnimationPlayer, clip: String):
 func build_player():
 	player = body_at(checkpoint,PLAYER_RADIUS,STAND_HEIGHT)
 	player_collision = player.get_child(0) as CollisionShape3D
+	foot_shape = player_collision.shape as CapsuleShape3D
 	standing_probe = CapsuleShape3D.new()
 	standing_probe.radius = PLAYER_RADIUS
 	standing_probe.height = STAND_HEIGHT
@@ -591,6 +610,7 @@ func build_player():
 	player.collision_mask = 1
 	visual = attach_model(player,hero_scene,Color("#397fd5"))
 	normalize_visual(visual,1.8)
+	foot_visual_position = visual.position
 	visual.rotation.y = PI
 	update_camera(1.0)
 	anim = find_anim(visual)
@@ -662,6 +682,12 @@ func _physics_process(delta):
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1
 	direction = direction.limit_length(1)
+	if update_test_car(delta,direction):
+		update_camera(delta)
+		update_encounters(delta)
+		if hp <= 0:
+			start_chapter(chapter)
+		return
 	traversal_cooldown = maxf(0.0,traversal_cooldown-delta)
 	if not traversal.is_empty() or try_start_traversal(direction):
 		advance_traversal(delta)
@@ -730,6 +756,7 @@ func _unhandled_key_input(event):
 			KEY_F: on_foot_action("punch_right")
 			KEY_C: on_foot_action("crouch_off" if crouching else "crouch_on")
 			KEY_SHIFT: on_foot_action("dodge")
+			KEY_E: on_foot_action("context")
 			KEY_ESCAPE: show_menu()
 
 func update_encounters(delta):
@@ -929,6 +956,11 @@ func set_crouching(value: bool) -> bool:
 	return true
 
 func on_foot_action(action: String):
+	if action == "context":
+		car_request = true
+		return
+	if car_mode != "":
+		return
 	if not traversal.is_empty():
 		sync_stance_controls()
 		return
@@ -1021,3 +1053,162 @@ func cancel_attack():
 	attack_timer = 0.0
 	attack_queue.clear()
 	attack_pressed = false
+
+# First contextual vehicle: a lightweight procedural open car, no extra asset.
+func build_test_car(accent: Color):
+	car = Node3D.new()
+	world.add_child(car)
+	car.position = car_spawn
+	car_yaw = PI
+	car.rotation.y = car_yaw
+	var dark = Color("#28343d")
+	box(car,Vector3(0,0.34,0),Vector3(1.35,0.30,2.4),accent.darkened(0.35))
+	box(car,Vector3(0,0.55,0.78),Vector3(1.28,0.22,0.74),accent)
+	box(car,Vector3(0,0.60,-0.65),Vector3(1.25,0.22,0.76),dark)
+	box(car,Vector3(0,0.53,0),Vector3(0.72,0.18,0.55),dark)
+	box(car,Vector3(0,0.85,-0.32),Vector3(0.70,0.56,0.18),dark)
+	for side in [-1,1]:
+		for z in [-0.78,0.78]:
+			var wheel = CylinderMesh.new()
+			wheel.height = 0.24
+			wheel.top_radius = 0.29
+			wheel.bottom_radius = 0.29
+			var w = mesh(car,wheel,Vector3(side*0.68,0.29,z),mat(dark))
+			w.rotation.z = PI/2
+		box(car,Vector3(side*0.43,0.55,1.22),Vector3(0.26,0.13,0.06),Color("#fff6c4"),false,true)
+	car_shape = BoxShape3D.new()
+	car_shape.size = Vector3(1.65,1.65,2.48)
+
+func near_test_car() -> bool:
+	return is_instance_valid(car) and player.is_on_floor() and player.position.distance_to(car.position) < 1.95 and traversal.is_empty()
+
+func car_clear_at(shape: Shape3D, p: Vector3, yaw: float, height: float) -> bool:
+	var query = PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(Basis(Vector3.UP,yaw),p+Vector3.UP*(height/2.0+0.05))
+	query.collision_mask = player.collision_mask
+	query.exclude = [player.get_rid()]
+	return player.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+
+func car_exit_spot() -> Dictionary:
+	for side in [1,-1]:
+		var p = player.position + Basis(Vector3.UP,car_yaw)*Vector3(side*1.52,0,0)
+		var ray = PhysicsRayQueryParameters3D.create(p+Vector3.UP*0.75,p-Vector3.UP*0.60,player.collision_mask,[player.get_rid()])
+		var hit = player.get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit.is_empty():
+			continue
+		var point: Vector3 = hit.position+Vector3.UP*0.04
+		if hit.normal.y > 0.7 and car_clear_at(standing_probe,point,0.0,STAND_HEIGHT):
+			return {"position":point}
+	return {}
+
+func vehicle_clip(clip: String, loop: bool) -> float:
+	if anim == null or not anim.has_animation(clip):
+		return 0.0
+	var a = anim.get_animation(clip)
+	if a.get_track_count() == 0:
+		return 0.0
+	a.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	anim.play(clip,0.12)
+	last_vehicle_clip = clip
+	return maxf(a.length,0.05)
+
+func begin_test_car() -> bool:
+	if not near_test_car() or crouching or dodge_timer > 0.0 or attack_timer > 0.0:
+		return false
+	if anim == null or not anim.has_animation("board") or not anim.has_animation("drive") or not anim.has_animation("exit_vehicle"):
+		return false
+	if not car_clear_at(car_shape,car.position,car_yaw,car_shape.size.y):
+		notify("Place insuffisante pour conduire",1.3)
+		return false
+	cancel_attack()
+	jump_pressed = false
+	dodge_pressed = false
+	sprinting = false
+	sync_stance_controls()
+	player.position = car.position
+	player.velocity = Vector3.ZERO
+	player_collision.shape = car_shape
+	player_collision.position.y = car_shape.size.y/2.0
+	player_collision.rotation.y = car_yaw
+	visual.rotation.y = car_yaw
+	visual.position = foot_visual_position+Vector3.UP*0.42
+	car_mode = "boarding"
+	car_timer = vehicle_clip("board",false)
+	notify("Monte dans le véhicule",1.2)
+	return true
+
+func leave_test_car(point: Vector3, reset_car: bool = false):
+	car_mode = ""
+	car_timer = 0.0
+	player_collision.shape = foot_shape
+	player_collision.position.y = STAND_HEIGHT/2.0
+	player_collision.rotation.y = 0.0
+	visual.position = foot_visual_position
+	player.position = point
+	player.velocity = Vector3.ZERO
+	if reset_car:
+		car.position = car_spawn
+		car_yaw = PI
+		car.rotation.y = car_yaw
+	play_clip(anim,"idle")
+
+func update_test_car(delta: float, direction: Vector2) -> bool:
+	if not is_instance_valid(car):
+		car_request = false
+		return false
+	var request = car_request
+	car_request = false
+	if car_mode == "" and request:
+		if begin_test_car():
+			request = false
+	if car_mode == "":
+		controls.set_context("Conduire" if near_test_car() else "",false)
+		return false
+	car_timer = maxf(0.0,car_timer-delta)
+	if car_mode == "boarding" and car_timer <= 0:
+		car_mode = "driving"
+		vehicle_clip("drive",true)
+	if car_mode == "driving" and request:
+		if player.is_on_floor() and not car_exit_spot().is_empty():
+			car_mode = "exiting"
+			car_timer = vehicle_clip("exit_vehicle",false)
+		else:
+			notify("Arrêt impossible ici",1.2)
+	if car_mode == "exiting" and car_timer <= 0.0:
+		var exit = car_exit_spot()
+		if not exit.is_empty():
+			leave_test_car(exit.position)
+			controls.set_context("",false)
+			return false
+		car_mode = "driving"
+		vehicle_clip("drive",true)
+		notify("Sortie obstruée",1.2)
+	controls.set_context("Descendre" if car_mode == "driving" else "",true)
+	var travel = Vector3.ZERO
+	if car_mode == "driving" and direction.length() > 0.05:
+		var new_yaw = atan2(direction.x,direction.y)
+		if car_clear_at(car_shape,player.position,new_yaw,car_shape.size.y):
+			car_yaw = new_yaw
+			player_collision.rotation.y = car_yaw
+		travel = Vector3(direction.x,0,direction.y)*10.0
+	player.velocity.x = move_toward(player.velocity.x,travel.x,delta*25.0)
+	player.velocity.z = move_toward(player.velocity.z,travel.z,delta*25.0)
+	if car_mode != "driving":
+		player.velocity.x = 0
+		player.velocity.z = 0
+	if not player.is_on_floor():
+		player.velocity.y -= GRAVITY*delta
+	player.move_and_slide()
+	visual.rotation.y = car_yaw
+	car.position = player.position
+	car.rotation.y = car_yaw
+	if is_instance_valid(companion):
+		companion.position = companion.position.move_toward(player.position+Vector3(1.5,companion_floor_offset,1.5),delta*10.0)
+		play_clip(companion_anim,"run" if travel.length()>0.05 else "idle")
+	if player.position.y < -10:
+		leave_test_car(checkpoint,true)
+		hp -= 10
+		controls.set_context("",false)
+	hud.text = "VIE %d   ·   VAGUE %d/3   ·   FRAGMENT %d/1" % [maxi(hp,0),mini(wave,3),shards]
+	return true

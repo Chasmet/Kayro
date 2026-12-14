@@ -14,6 +14,17 @@ var kick_step: int = 0
 var sprint_on = false
 var crouch_on = false
 var combo_menu = false
+var context_label = ""
+var vehicle_mode = false
+
+func set_context(value: String, mounted: bool):
+	if context_label == value and vehicle_mode == mounted:
+		return
+	context_label = value
+	vehicle_mode = mounted
+	if mounted:
+		combo_menu = false
+	queue_redraw()
 
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -28,11 +39,17 @@ func stick_center() -> Vector2:
 	return Vector2(145,size.y-163)
 
 func actions() -> Array:
-	if combo_menu:
-		return ["punch_left","punch_right","kick_left","kick_right","double_kick","close","dodge_left","dodge","dodge_right"]
-	return ["jump","sprint","attack","kick","crouch","combos","dodge_left","dodge","dodge_right"]
+	if vehicle_mode:
+		return ["context"] if context_label != "" else []
+	var result = ["punch_left","punch_right","kick_left","kick_right","double_kick","close","dodge_left","dodge","dodge_right"] if combo_menu else ["jump","sprint","attack","kick","crouch","combos","dodge_left","dodge","dodge_right"]
+	if context_label != "":
+		result.append("context")
+	return result
 
 func action_rect(action: String) -> Rect2:
+	if action == "context" and context_label != "":
+		var w = minf(340.0,size.x*0.49)
+		return Rect2(size.x-w-20,size.y-544,w,88) if not vehicle_mode else Rect2(size.x-w-20,size.y-135,w,96)
 	var index = actions().find(action)
 	if index < 0: return Rect2()
 	var width = minf(340.0,size.x*0.49)
@@ -51,6 +68,7 @@ func action_center(action: String) -> Vector2:
 
 func label_for(action: String) -> String:
 	match action:
+		"context": return context_label
 		"jump": return "Saut"
 		"sprint": return "Sprint"
 		"attack": return "Poing"
@@ -78,6 +96,7 @@ func _draw():
 		var rect = action_rect(action)
 		var held = action_ids.values().has(action) or (action == "sprint" and sprint_on) or (action == "crouch" and crouch_on)
 		var color = Color("#d89a4e") if action in ["jump","sprint"] else (Color("#523526") if action in ["kick","kick_left","kick_right","double_kick"] else Color("#163644"))
+		if action == "context": color = Color("#26746b")
 		if held: color = Color("#278a8b")
 		var style = StyleBoxFlat.new()
 		style.bg_color = color

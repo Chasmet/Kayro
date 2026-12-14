@@ -58,3 +58,11 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/traversal_smoke.gd 2>&1 | tee /tmp/kayro-traversal.log
           grep -q KAYRO_TRAVERSAL_OK /tmp/kayro-traversal.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-traversal.log
+
+      - name: Validate contextual vehicle and return to foot controls
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/vehicle_smoke.gd 2>&1 | tee /tmp/kayro-vehicle.log
+          grep -q KAYRO_VEHICLE_OK /tmp/kayro-vehicle.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-vehicle.log

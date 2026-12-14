@@ -84,6 +84,13 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/traversal_smoke.gd 2>&1 | tee /tmp/kayro-traversal.log
           grep -q KAYRO_TRAVERSAL_OK /tmp/kayro-traversal.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-traversal.log
+      - name: Validate contextual vehicle and return to foot controls
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/vehicle_smoke.gd 2>&1 | tee /tmp/kayro-vehicle.log
+          grep -q KAYRO_VEHICLE_OK /tmp/kayro-vehicle.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-vehicle.log
       - name: Install release publisher runtime
         if: github.ref == 'refs/heads/main'
         shell: bash
@@ -93,11 +100,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.7
+      - name: Publish compatible test update v0.1.8
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.7"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.8"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py
