@@ -14,13 +14,13 @@ func run_test():
 	for clip in ["punch_left","punch_right","kick_left","kick_right","dodge_left","dodge_right","crouch","sprint"]:
 		assert(game.anim.has_animation(clip), "Missing clip: "+clip)
 		var animation = game.anim.get_animation(clip)
-		assert(animation.track_count > 0 and animation.length > 0.0)
-		print("KAYRO_CLIP ",clip," length=",animation.length," tracks=",animation.track_count)
+		assert(animation.get_track_count() > 0 and animation.length > 0.0)
+		print("KAYRO_CLIP ",clip," length=",animation.length," tracks=",animation.get_track_count())
 	var left = game.anim.get_animation("kick_left")
 	var right = game.anim.get_animation("kick_right")
 	assert(left != right)
 	var distinct = false
-	for i in range(left.track_count):
+	for i in range(left.get_track_count()):
 		if left.track_get_type(i) != Animation.TYPE_ROTATION_3D:
 			continue
 		var j = right.find_track(left.track_get_path(i), Animation.TYPE_ROTATION_3D)

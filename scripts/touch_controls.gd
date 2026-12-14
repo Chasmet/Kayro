@@ -9,6 +9,8 @@ var knob = Vector2.ZERO
 var action_ids: Dictionary = {}
 var punch_left_next = true
 var kick_left_next = true
+var punch_step: int = 0
+var kick_step: int = 0
 var sprint_on = false
 var crouch_on = false
 var combo_menu = false
@@ -84,11 +86,12 @@ func _draw():
 		var center_button = rect.get_center()
 		draw_string(font,center_button+Vector2(-text_width/2, -3 if action in ["attack","kick"] else 7),label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color.WHITE)
 		if action in ["attack","kick"]:
-			var next_left = punch_left_next if action == "attack" else kick_left_next
+			var next_step = punch_step if action == "attack" else kick_step
 			var sequence = "G  D  G  D"
 			var seq_width = font.get_string_size(sequence,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
 			draw_string(font,center_button+Vector2(-seq_width/2,27),sequence,HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("#a8efff"))
-			var letter_x = center_button.x-seq_width/2+(0 if next_left else 30)
+			var prefix = sequence.substr(0,next_step*3)
+			var letter_x = center_button.x-seq_width/2+font.get_string_size(prefix,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
 			draw_line(Vector2(letter_x,center_button.y+31),Vector2(letter_x+13,center_button.y+31),Color.WHITE,3)
 
 func update_stick(pos: Vector2):
@@ -117,9 +120,11 @@ func handle_press(id: int, pos: Vector2) -> bool:
 				"attack":
 					action_pressed.emit("punch_left" if punch_left_next else "punch_right")
 					punch_left_next = not punch_left_next
+					punch_step = (punch_step+1)%4
 				"kick":
 					action_pressed.emit("kick_left" if kick_left_next else "kick_right")
 					kick_left_next = not kick_left_next
+					kick_step = (kick_step+1)%4
 				"sprint":
 					sprint_on = not sprint_on
 					if sprint_on: crouch_on = false

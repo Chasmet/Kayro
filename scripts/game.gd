@@ -578,7 +578,7 @@ func _unhandled_key_input(event):
 		match event.physical_keycode:
 			KEY_SPACE: jump_pressed = true
 			KEY_F: attack_pressed = true
-			KEY_SHIFT: dodge_pressed = true
+			KEY_SHIFT: on_foot_action("dodge")
 			KEY_ESCAPE: show_menu()
 
 func update_encounters(delta):
