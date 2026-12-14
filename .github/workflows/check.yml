@@ -43,3 +43,10 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/combat_animation_smoke.gd 2>&1 | tee /tmp/kayro-combat.log
           grep -q KAYRO_COMBAT_ANIMATION_OK /tmp/kayro-combat.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-combat.log
+      - name: Validate crouching and low passage collision
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/crouch_passage_smoke.gd 2>&1 | tee /tmp/kayro-crouch.log
+          grep -q KAYRO_CROUCH_PASSAGE_OK /tmp/kayro-crouch.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-crouch.log

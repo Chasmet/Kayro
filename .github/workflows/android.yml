@@ -60,6 +60,23 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/combat_animation_smoke.gd 2>&1 | tee /tmp/kayro-combat.log
           grep -q KAYRO_COMBAT_ANIMATION_OK /tmp/kayro-combat.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-combat.log
+      - name: Validate crouching and low passage collision
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/crouch_passage_smoke.gd 2>&1 | tee /tmp/kayro-crouch.log
+          grep -q KAYRO_CROUCH_PASSAGE_OK /tmp/kayro-crouch.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-crouch.log
+      - name: Validate all worlds and offline updater before publishing
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/world_smoke.gd 2>&1 | tee /tmp/kayro-world-release.log
+          test "$(grep -c KAYRO_SMOKE_OK /tmp/kayro-world-release.log)" -eq 10
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-world-release.log
+          timeout 90 godot --headless --path . --script res://tests/update_smoke.gd 2>&1 | tee /tmp/kayro-update-release.log
+          grep -q KAYRO_UPDATE_SMOKE_OK /tmp/kayro-update-release.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-update-release.log
       - name: Install release publisher runtime
         if: github.ref == 'refs/heads/main'
         shell: bash
@@ -69,11 +86,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.5
+      - name: Publish compatible test update v0.1.6
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.5"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.6"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py

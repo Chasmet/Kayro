@@ -19,6 +19,11 @@ func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
 
+func set_stance(sprint_value: bool, crouch_value: bool):
+	sprint_on = sprint_value
+	crouch_on = crouch_value
+	queue_redraw()
+
 func stick_center() -> Vector2:
 	return Vector2(145,size.y-163)
 

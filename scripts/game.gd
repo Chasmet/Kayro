@@ -20,6 +20,9 @@ const UpdateService = preload("res://scripts/update_service.gd")
 const SAVE = "user://kayro.cfg"
 const GRAVITY = 22.0
 const SPEED = 7.0
+const STAND_HEIGHT = 1.8
+const CROUCH_HEIGHT = 1.02
+const PLAYER_RADIUS = 0.32
 
 var updates: Node
 var update_status: Label
@@ -30,6 +33,8 @@ var chapter = 0
 var unlocked = 0
 var world: Node3D
 var player: CharacterBody3D
+var player_collision: CollisionShape3D
+var standing_probe: CapsuleShape3D
 var visual: Node3D
 var anim: AnimationPlayer
 var camera: Camera3D
@@ -123,6 +128,8 @@ func clear_game():
 	jump_pressed = false
 	dodge_pressed = false
 	anim = null
+	player_collision = null
+	standing_probe = null
 
 func style(color: Color, radius = 20) -> StyleBoxFlat:
 	var s = StyleBoxFlat.new()
@@ -342,6 +349,8 @@ func build_world():
 			var crystal = PrismMesh.new()
 			crystal.size = Vector3(0.42,0.8,0.42)
 			mesh(world,crystal,Vector3(-2.2+k*2.2,0.65,z),mat(accent,true))
+	if chapter == 0:
+		build_low_passage(accent,ground)
 	# Keep arena gates far enough from jump gaps.
 	gate = box(world,Vector3(0,2,-99),Vector3(14,4,0.6),accent,true,true)
 	camera = Camera3D.new()
@@ -349,6 +358,22 @@ func build_world():
 	camera.fov = 50
 	camera.far = 150
 	camera.current = true
+
+func build_low_passage(accent: Color, ground: Color):
+	# Optional side passage on the first platform; main route remains open.
+	var center = Vector3(3.8,0,-1.7)
+	box(world,center+Vector3(0,1.48,0),Vector3(2.6,0.40,3.2),ground.lightened(0.25),true)
+	for side in [-1,1]:
+		box(world,center+Vector3(side*1.22,0.64,0),Vector3(0.24,1.28,3.2),ground.lightened(0.12),true)
+		box(world,center+Vector3(side*1.16,1.44,1.64),Vector3(0.16,0.18,0.08),accent,false,true)
+	box(world,center+Vector3(0,1.44,1.64),Vector3(1.7,0.08,0.08),accent,false,true)
+	var sign_label = Label3D.new()
+	world.add_child(sign_label)
+	sign_label.position = center+Vector3(0,1.82,1.67)
+	sign_label.text = "PASSAGE BAS · ACCROUPI"
+	sign_label.font_size = 40
+	sign_label.pixel_size = 0.004
+	sign_label.modulate = accent.lightened(0.4)
 
 func scenery(p: Vector3, rng: RandomNumberGenerator, accent: Color, ground: Color):
 	var h = rng.randf_range(3.0,12.0)
@@ -444,7 +469,11 @@ func play_clip(a: AnimationPlayer, clip: String):
 		a.play(clip,0.15)
 
 func build_player():
-	player = body_at(checkpoint,0.32,1.8)
+	player = body_at(checkpoint,PLAYER_RADIUS,STAND_HEIGHT)
+	player_collision = player.get_child(0) as CollisionShape3D
+	standing_probe = CapsuleShape3D.new()
+	standing_probe.radius = PLAYER_RADIUS
+	standing_probe.height = STAND_HEIGHT
 	player.collision_layer = 2
 	player.collision_mask = 1
 	visual = attach_model(player,hero_scene,Color("#397fd5"))
@@ -551,7 +580,7 @@ func _physics_process(delta):
 		execute_attack(attack_queue.pop_front())
 	if attack_timer == 0 and dodge_timer == 0 and player.is_on_floor():
 		if crouching:
-			play_first_clip(anim,["crouch_walk","walk"] if direction.length()>0.05 else ["crouch","idle"])
+			play_first_clip(anim,["crouch_walk","crouch"] if direction.length()>0.05 else ["crouch","idle"])
 		elif direction.length()>0.05:
 			play_first_clip(anim,["sprint","run"] if sprinting else ["run","walk"])
 		else:
@@ -576,8 +605,9 @@ func _physics_process(delta):
 func _unhandled_key_input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
-			KEY_SPACE: jump_pressed = true
-			KEY_F: attack_pressed = true
+			KEY_SPACE: on_foot_action("jump")
+			KEY_F: on_foot_action("punch_right")
+			KEY_C: on_foot_action("crouch_off" if crouching else "crouch_on")
 			KEY_SHIFT: on_foot_action("dodge")
 			KEY_ESCAPE: show_menu()
 
@@ -741,21 +771,64 @@ func normalize_visual(node: Node3D, height: float):
 	node.scale = Vector3.ONE * factor
 	node.position.y -= bounds.position.y * factor
 
+func sync_stance_controls():
+	if is_instance_valid(controls):
+		controls.set_stance(sprinting,crouching)
+
+func can_stand() -> bool:
+	if not is_instance_valid(player) or standing_probe == null:
+		return false
+	var query = PhysicsShapeQueryParameters3D.new()
+	query.shape = standing_probe
+	# Lift probe slightly to avoid detecting resting floor contact.
+	query.transform = Transform3D(Basis.IDENTITY,player.global_position+Vector3.UP*(STAND_HEIGHT/2.0+0.04))
+	query.collision_mask = player.collision_mask
+	query.exclude = [player.get_rid()]
+	query.collide_with_areas = false
+	return player.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+
+func set_crouching(value: bool) -> bool:
+	if not is_instance_valid(player_collision):
+		return false
+	if not value and crouching and not can_stand():
+		sync_stance_controls()
+		if is_instance_valid(message):
+			notify("Plafond bas : reste accroupi",1.3)
+		return false
+	if value != crouching:
+		crouching = value
+		var height = CROUCH_HEIGHT if value else STAND_HEIGHT
+		var capsule = player_collision.shape as CapsuleShape3D
+		capsule.height = height
+		player_collision.position.y = height/2.0
+		if value:
+			sprinting = false
+			cancel_attack()
+	sync_stance_controls()
+	return true
+
 func on_foot_action(action: String):
 	match action:
-		"jump": jump_pressed = true
+		"jump":
+			if not crouching or set_crouching(false):
+				jump_pressed = true
 		"sprint_on":
-			sprinting = true
-			crouching = false
-		"sprint_off": sprinting = false
-		"crouch_on":
-			crouching = true
+			if not crouching or set_crouching(false):
+				sprinting = true
+			sync_stance_controls()
+		"sprint_off":
 			sprinting = false
-		"crouch_off": crouching = false
+			sync_stance_controls()
+		"crouch_on": set_crouching(true)
+		"crouch_off": set_crouching(false)
 		"dodge_left","dodge","dodge_right":
+			if crouching and not set_crouching(false):
+				return
 			dodge_side = -1 if action == "dodge_left" else (1 if action == "dodge_right" else 0)
 			dodge_pressed = true
 		"punch_left","punch_right","kick_left","kick_right","double_kick":
+			if crouching and not set_crouching(false):
+				return
 			var required = 2 if action == "double_kick" else 1
 			if attack_queue.size() + required <= 3:
 				if action == "double_kick":
