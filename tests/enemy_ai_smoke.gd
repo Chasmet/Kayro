@@ -18,9 +18,11 @@ func run_test():
 	assert(body.is_on_floor())
 	game.player.position = body.position+Vector3(0,0,1.6)
 	mob.cooldown = 0.0
+	body.velocity.x = 3.1
 	var life = game.hp
 	game.advance_mob(mob,1.0/60.0)
 	assert(mob.windup > 0 and mob.warning.visible and game.hp == life)
+	assert(absf(body.velocity.x) < 0.01 and absf(body.velocity.z) < 0.01)
 	# Leaving the attack cone during windup prevents damage.
 	game.player.position = body.position+Vector3(0,0,-1.6)
 	game.advance_mob(mob,0.8)

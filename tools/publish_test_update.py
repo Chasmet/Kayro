@@ -1,4 +1,4 @@
-"""Publish the explicitly approved 0.1.9 test update, only if signing matches 0.1.8."""
+"""Publish the explicitly approved 0.1.10 test update, only if signing matches 0.1.8."""
 import hashlib
 import io
 import json
@@ -11,7 +11,7 @@ import urllib.error
 import zipfile
 
 API = "https://api.github.com/repos/Chasmet/Kayro"
-TAG = "v0.1.9"
+TAG = "v0.1.10"
 APK = pathlib.Path("build/KAYRO-debug.apk")
 BASE_ARTIFACT = 16714124892
 TOKEN = os.environ["GH_TOKEN"]
@@ -63,7 +63,7 @@ def main():
         raise RuntimeError("Existing incomplete release: inspect before retrying")
     release = json.loads(api(API + "/releases", json.dumps({
         "tag_name": TAG, "target_commitish": HEAD,
-        "name": "KAYRO 0.1.9 — Version de test Android",
+        "name": "KAYRO 0.1.10 — Version de test Android",
         "body": "Prototype de test Android signé avec le certificat de la 0.1.8. IA ennemie : anticipation des attaques, esquive possible avant impact, poursuite limitée aux arènes, récupération après chute sans fragment gratuit. Tests automatisés avant publication; validation visuelle Android réelle requise.",
         "draft": True, "prerelease": False
     }).encode(), "POST"))

@@ -107,11 +107,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.9
+      - name: Publish compatible test update v0.1.10
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.9"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.10"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py

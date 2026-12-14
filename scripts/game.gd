@@ -852,7 +852,7 @@ func advance_mob(mob: Dictionary, delta: float):
 		if enemy_anim != null and enemy_anim.has_animation("attack_melee"):
 			enemy_anim.stop()
 			enemy_anim.play("attack_melee",0.08)
-	elif mob.cooldown < 0.65 and distance > reach*0.85:
+	elif b.is_on_floor() and mob.cooldown < 0.65 and distance > reach*0.85:
 		var bounds: Rect2 = mob.bounds
 		var target = Vector3(clampf(player.position.x,bounds.position.x,bounds.end.x),b.position.y,clampf(player.position.z,bounds.position.y,bounds.end.y))
 		var movement = target-b.position
