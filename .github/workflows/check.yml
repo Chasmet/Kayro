@@ -50,3 +50,11 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/crouch_passage_smoke.gd 2>&1 | tee /tmp/kayro-crouch.log
           grep -q KAYRO_CROUCH_PASSAGE_OK /tmp/kayro-crouch.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-crouch.log
+
+      - name: Validate automatic tree and vine traversal
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/traversal_smoke.gd 2>&1 | tee /tmp/kayro-traversal.log
+          grep -q KAYRO_TRAVERSAL_OK /tmp/kayro-traversal.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-traversal.log

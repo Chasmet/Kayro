@@ -80,6 +80,12 @@ var last_dodge = ""
 var jump_pressed = false
 var dodge_pressed = false
 var facing = Vector3(0, 0, -1)
+var traversal_points: Array[Dictionary] = []
+var traversal: Dictionary = {}
+var traversal_elapsed: float = 0.0
+var traversal_origin = Vector3.ZERO
+var traversal_cooldown: float = 0.0
+var last_traversal = ""
 
 func _ready():
 	updates = UpdateService.new()
@@ -130,6 +136,11 @@ func clear_game():
 	anim = null
 	player_collision = null
 	standing_probe = null
+	traversal_points.clear()
+	traversal.clear()
+	traversal_elapsed = 0.0
+	traversal_cooldown = 0.0
+	last_traversal = ""
 
 func style(color: Color, radius = 20) -> StyleBoxFlat:
 	var s = StyleBoxFlat.new()
@@ -223,7 +234,7 @@ func show_help():
 	var col = VBoxContainer.new()
 	panel.add_child(col)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	var info = text_label("COMMANDES\n\nFlèches : déplacement\nSAUT : double saut\nFRAPPE : attaque de zone\nDASH : esquive\n\nPC : ZQSD / WASD, espace, F, Maj", 25)
+	var info = text_label("COMMANDES\n\nFlèches : déplacement\nSAUT : double saut\nPOING / PIED : alternance G/D\nCOUPS : choix et double pied\nESQUIVE : gauche / centre / droite\nAvance vers les parcours signalés : auto\nPC : ZQSD / WASD, espace, F, C, Maj", 25)
 	col.add_child(info)
 	col.add_child(button("RETOUR", show_menu))
 
@@ -351,6 +362,7 @@ func build_world():
 			mesh(world,crystal,Vector3(-2.2+k*2.2,0.65,z),mat(accent,true))
 	if chapter == 0:
 		build_low_passage(accent,ground)
+		build_traversal_course(accent,ground)
 	# Keep arena gates far enough from jump gaps.
 	gate = box(world,Vector3(0,2,-99),Vector3(14,4,0.6),accent,true,true)
 	camera = Camera3D.new()
@@ -374,6 +386,107 @@ func build_low_passage(accent: Color, ground: Color):
 	sign_label.font_size = 40
 	sign_label.pixel_size = 0.004
 	sign_label.modulate = accent.lightened(0.4)
+
+# Two optional, offline traversal routes on Noxara's first platforms.
+# Every route is entered by walking forward, without an extra button.
+func build_traversal_course(accent: Color, ground: Color):
+	var bark = Color("#594236")
+	var trunk = CylinderMesh.new()
+	trunk.height = 4.7
+	trunk.top_radius = 0.25
+	trunk.bottom_radius = 0.55
+	mesh(world,trunk,Vector3(-6.0,2.35,-0.5),mat(bark))
+	var crown = SphereMesh.new()
+	crown.radius = 1.45
+	crown.height = 2.4
+	mesh(world,crown,Vector3(-6.0,5.0,-0.5),mat(Color("#456b50")))
+	# Actual solid branch landing, with open vertical approach in front.
+	box(world,Vector3(-4.8,2.35,-0.85),Vector3(2.2,0.4,1.8),bark.lightened(0.18),true)
+	for i in range(4):
+		box(world,Vector3(-5.65,0.6+float(i)*0.45,0.4),Vector3(0.8,0.13,0.32),bark)
+	traversal_points.append({"kind":"climb_tree","entry":Vector3(-4.8,0,1.5),"exit":Vector3(-4.8,2.65,-0.85),"duration":1.55})
+	traversal_sign(Vector3(-4.8,0.85,1.5),"ARBRE · AVANCE",accent)
+	# Optional vine crossing of the existing first gap. No extra solid collider
+	# intersects the swing path; the second platform is the landing surface.
+	var beam = CylinderMesh.new()
+	beam.height = 5.2
+	beam.top_radius = 0.16
+	beam.bottom_radius = 0.24
+	mesh(world,beam,Vector3(-5.4,2.6,-5.4),mat(bark))
+	box(world,Vector3(-4.0,5.0,-6.9),Vector3(3.0,0.24,0.30),bark)
+	var rope = CylinderMesh.new()
+	rope.height = 3.0
+	rope.top_radius = 0.055
+	rope.bottom_radius = 0.055
+	var vine = mesh(world,rope,Vector3(-2.7,3.38,-6.9),mat(Color("#85a866")))
+	vine.rotation.x = -0.18
+	traversal_points.append({"kind":"vine_swing","entry":Vector3(-2.7,0,-5.55),"exit":Vector3(-2.7,0.14,-9.9),"duration":1.15})
+	traversal_sign(Vector3(-2.7,0.85,-5.55),"LIANE · AVANCE",accent)
+
+func traversal_sign(p: Vector3, value: String, accent: Color):
+	var label = Label3D.new()
+	world.add_child(label)
+	label.position = p
+	label.text = value
+	label.font_size = 32
+	label.pixel_size = 0.004
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.modulate = accent.lightened(0.45)
+	var marker = CylinderMesh.new()
+	marker.top_radius = 0.45
+	marker.bottom_radius = 0.45
+	marker.height = 0.035
+	mesh(world,marker,Vector3(p.x,0.035,p.z),mat(accent,true))
+
+func try_start_traversal(direction: Vector2) -> bool:
+	if traversal_cooldown > 0.0 or crouching or dodge_timer > 0.0 or attack_timer > 0.0:
+		return false
+	if not player.is_on_floor() or direction.y > -0.55 or jump_pressed:
+		return false
+	for route in traversal_points:
+		var entry: Vector3 = route.entry
+		var offset = player.global_position-entry
+		if absf(offset.y) > 0.35 or Vector2(offset.x,offset.z).length() > 0.60:
+			continue
+		var clip: String = route.kind
+		if anim == null or not anim.has_animation(clip):
+			continue
+		traversal = route.duplicate()
+		traversal_origin = player.global_position
+		traversal_elapsed = 0.0
+		last_traversal = clip
+		cancel_attack()
+		jump_pressed = false
+		dodge_pressed = false
+		player.velocity = Vector3.ZERO
+		facing = Vector3.FORWARD
+		visual.rotation.y = PI
+		anim.get_animation(clip).loop_mode = Animation.LOOP_NONE
+		anim.play(clip,0.1)
+		notify("Escalade automatique" if clip == "climb_tree" else "Liane automatique",1.3)
+		return true
+	return false
+
+func advance_traversal(delta: float):
+	traversal_elapsed += delta
+	var t = clampf(traversal_elapsed/float(traversal.duration),0.0,1.0)
+	var goal: Vector3 = traversal.exit
+	var target: Vector3
+	if traversal.kind == "climb_tree":
+		# Rise in front of the solid branch, then move onto its top.
+		var top = Vector3(goal.x,goal.y,traversal_origin.z)
+		target = traversal_origin.lerp(top,t/0.65) if t < 0.65 else top.lerp(goal,(t-0.65)/0.35)
+	else:
+		target = traversal_origin.lerp(goal,t) + Vector3.UP*sin(t*PI)*1.75
+	# Swept collision, never teleport through a solid obstacle.
+	var collision = player.move_and_collide(target-player.global_position)
+	if collision != null or t >= 1.0:
+		traversal.clear()
+		traversal_cooldown = 0.85
+		player.velocity = Vector3.ZERO
+		if collision != null:
+			notify("Parcours interrompu",0.9)
+		play_first_clip(anim,["land","idle"])
 
 func scenery(p: Vector3, rng: RandomNumberGenerator, accent: Color, ground: Color):
 	var h = rng.randf_range(3.0,12.0)
@@ -549,6 +662,14 @@ func _physics_process(delta):
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1
 	direction = direction.limit_length(1)
+	traversal_cooldown = maxf(0.0,traversal_cooldown-delta)
+	if not traversal.is_empty() or try_start_traversal(direction):
+		advance_traversal(delta)
+		update_camera(delta)
+		update_encounters(delta)
+		if hp <= 0:
+			start_chapter(chapter)
+		return
 	if player.is_on_floor(): jumps = 0
 	else: player.velocity.y -= GRAVITY*delta
 	if jump_pressed and jumps < 2:
@@ -808,6 +929,9 @@ func set_crouching(value: bool) -> bool:
 	return true
 
 func on_foot_action(action: String):
+	if not traversal.is_empty():
+		sync_stance_controls()
+		return
 	match action:
 		"jump":
 			if not crouching or set_crouching(false):
