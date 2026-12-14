@@ -11,7 +11,7 @@ func run_test():
 		game.start_chapter(i)
 		for frame in range(5):
 			await physics_frame
-		if not game.active or game.platforms.size() != 9 or not is_instance_valid(game.player):
+		if not game.active or game.platforms.size() != 9 or game.arena_gates.size() != 3 or not is_instance_valid(game.player):
 			push_error("Chapter failed to initialize: %d" % (i+1))
 			quit(1)
 			return

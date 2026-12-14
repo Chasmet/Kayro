@@ -56,7 +56,7 @@ var hp = 100
 var wave = 0
 var shards = 0
 var checkpoint = Vector3(0, 0.1, 3)
-var gate: Node3D
+var arena_gates: Dictionary = {}
 var move_touch = Vector2.ZERO
 var touch_dirs: Dictionary = {}
 var jumps = 0
@@ -127,6 +127,7 @@ func clear_game():
 		remove_child(ui)
 		ui.queue_free()
 	mobs.clear()
+	arena_gates.clear()
 	platforms.clear()
 	touch_dirs.clear()
 	move_touch = Vector2.ZERO
@@ -381,13 +382,34 @@ func build_world():
 		build_low_passage(accent,ground)
 		build_traversal_course(accent,ground)
 		build_test_car(accent)
-	# Keep arena gates far enough from jump gaps.
-	gate = box(world,Vector3(0,2,-99),Vector3(14,4,0.6),accent,true,true)
+	# Each combat arena has an exit gate, not just the third one.
+	for n in range(1,4):
+		var z: float = [-35.6,-65.6,-99.6][n-1]
+		arena_gates[n] = build_arena_gate(n,z,accent)
 	camera = Camera3D.new()
 	world.add_child(camera)
 	camera.fov = 50
 	camera.far = 150
 	camera.current = true
+
+func build_arena_gate(n: int, z: float, accent: Color) -> Node3D:
+	var barrier = box(world,Vector3(0,2.6,z),Vector3(15.4,5.2,0.45),accent,true)
+	var panel = barrier.get_child(0) as MeshInstance3D
+	var material = panel.material_override as StandardMaterial3D
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(accent.r,accent.g,accent.b,0.18)
+	panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for x in [-7.4,7.4]:
+		box(barrier,Vector3(x,0,0),Vector3(0.35,5.2,0.65),accent,true,true)
+	box(barrier,Vector3(0,2.4,0),Vector3(15.4,0.25,0.6),accent,false,true)
+	var label = Label3D.new()
+	barrier.add_child(label)
+	label.position = Vector3(0,0.8,0.3)
+	label.text = "VAGUE %d — ÉLIMINE LES ENNEMIS" % n
+	label.font_size = 48
+	label.pixel_size = 0.012
+	label.modulate = accent
+	return barrier
 
 func build_low_passage(accent: Color, ground: Color):
 	# Optional side passage on the first platform; main route remains open.
@@ -765,7 +787,6 @@ func _physics_process(delta):
 		hp -= 10
 	update_camera(delta)
 	update_encounters(delta)
-	hud.text = "VIE %d   ·   VAGUE %d/3   ·   FRAGMENT %d/1" % [maxi(hp,0),mini(wave,3),shards]
 	if hp <= 0:
 		start_chapter(chapter)
 
@@ -802,11 +823,15 @@ func update_encounters(delta):
 				notify("Fragment récupéré ! Avance vers le portail.",4.0)
 			b.queue_free()
 			mobs.remove_at(i)
-			if mobs.is_empty() and wave == 3 and is_instance_valid(gate):
-				gate.queue_free()
-				notify("Passage ouvert",2.5)
 			continue
 		advance_mob(mob,delta)
+	# Open an arena only after its last enemy is defeated.
+	if mobs.is_empty() and arena_gates.has(wave):
+		var barrier: Node3D = arena_gates[wave]
+		arena_gates.erase(wave)
+		barrier.queue_free()
+		notify("VAGUE %d TERMINÉE — PASSAGE OUVERT" % wave,2.5)
+	refresh_combat_hud()
 
 	if boss_defeated and z < -132:
 		finish_chapter()
@@ -868,6 +893,15 @@ func advance_mob(mob: Dictionary, delta: float):
 		if mob.cooldown < 0.65:
 			play_clip(mob.anim,"idle")
 	b.move_and_slide()
+
+func refresh_combat_hud():
+	if not is_instance_valid(hud): return
+	if wave == 4 and not boss_defeated and not mobs.is_empty():
+		hud.text = "VIE %d · BOSS %d/180 PV" % [maxi(hp,0),maxi(int(mobs[0].hp),0)]
+	elif wave in [1,2,3] and not mobs.is_empty():
+		hud.text = "VIE %d · VAGUE %d/3 · ENNEMIS %d" % [maxi(hp,0),wave,mobs.size()]
+	else:
+		hud.text = "VIE %d · VAGUE %d/3 · FRAGMENT %d/1" % [maxi(hp,0),mini(wave,3),shards]
 
 func spawn_wave(n: int,z: float,count: int):
 	wave = n
@@ -1272,5 +1306,4 @@ func update_test_car(delta: float, direction: Vector2) -> bool:
 		leave_test_car(checkpoint,true)
 		hp -= 10
 		controls.set_context("",false)
-	hud.text = "VIE %d   ·   VAGUE %d/3   ·   FRAGMENT %d/1" % [maxi(hp,0),mini(wave,3),shards]
 	return true

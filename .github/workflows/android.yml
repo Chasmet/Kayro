@@ -98,6 +98,13 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/enemy_ai_smoke.gd 2>&1 | tee /tmp/kayro-enemy-ai.log
           grep -q KAYRO_ENEMY_AI_OK /tmp/kayro-enemy-ai.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-enemy-ai.log
+      - name: Validate three arena gates and boss progression
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/arena_progression_smoke.gd 2>&1 | tee /tmp/kayro-arena.log
+          grep -q KAYRO_ARENA_PROGRESSION_OK /tmp/kayro-arena.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-arena.log
       - name: Install release publisher runtime
         if: github.ref == 'refs/heads/main'
         shell: bash
@@ -107,11 +114,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.10
+      - name: Publish compatible test update v0.1.11
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.10"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.11"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py

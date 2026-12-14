@@ -73,3 +73,10 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/enemy_ai_smoke.gd 2>&1 | tee /tmp/kayro-enemy-ai.log
           grep -q KAYRO_ENEMY_AI_OK /tmp/kayro-enemy-ai.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-enemy-ai.log
+      - name: Validate three arena gates and boss progression
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/arena_progression_smoke.gd 2>&1 | tee /tmp/kayro-arena.log
+          grep -q KAYRO_ARENA_PROGRESSION_OK /tmp/kayro-arena.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-arena.log
