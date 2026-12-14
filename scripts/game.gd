@@ -631,7 +631,27 @@ func make_mob(p: Vector3,boss = false):
 	b.collision_mask = 1
 	var v = attach_model(b,enemy_scene,Color("#df7040") if not boss else CHAPTERS[chapter][2],boss)
 	if not boss: normalize_visual(v,1.8)
-	mobs.append({"body":b,"visual":v,"anim":find_anim(v),"hp":180 if boss else 35,"boss":boss,"cooldown":1.0})
+	var warning = Label3D.new()
+	b.add_child(warning)
+	warning.position.y = 3.0 if boss else 2.0
+	warning.text = "!"
+	warning.font_size = 52
+	warning.pixel_size = 0.008
+	warning.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	warning.modulate = Color("#ffb75a")
+	warning.visible = false
+	# Restrict pursuit to the spawn platform, instead of walking into jump gaps.
+	var arena_index = 0
+	for i in range(platforms.size()):
+		if absf(platforms[i].z-p.z) < absf(platforms[arena_index].z-p.z):
+			arena_index = i
+	var half_width = 7.5 if arena_index in [0,2,4,6,8] else 4.0
+	var half_length = 8.5 if arena_index == 8 else 6.5
+	var center_z: float = platforms[arena_index].z
+	var margin = 0.9 if boss else 0.6
+	mobs.append({"body":b,"visual":v,"anim":find_anim(v),"hp":180 if boss else 35,"boss":boss,"cooldown":1.0,
+		"spawn":p,"bounds":Rect2(-half_width+margin,center_z-half_length+margin,2.0*(half_width-margin),2.0*(half_length-margin)),
+		"windup":0.0,"strike_direction":Vector3.FORWARD,"warning":warning})
 	
 func notify(value: String, seconds = 2.0):
 	message.text = value
@@ -775,7 +795,7 @@ func update_encounters(delta):
 	for i in range(mobs.size()-1,-1,-1):
 		var mob = mobs[i]
 		var b: CharacterBody3D = mob.body
-		if mob.hp <= 0 or b.position.y < -12:
+		if mob.hp <= 0:
 			if mob.boss:
 				boss_defeated = true
 				shards = 1
@@ -786,26 +806,68 @@ func update_encounters(delta):
 				gate.queue_free()
 				notify("Passage ouvert",2.5)
 			continue
-		var d = player.position-b.position
-		d.y = 0
-		var dist = d.length()
-		var move = d.normalized()
-		if not b.is_on_floor(): b.velocity.y -= GRAVITY*delta
-		b.velocity.x = move.x*3.1 if dist>1.5 else 0
-		b.velocity.z = move.z*3.1 if dist>1.5 else 0
-		mob.visual.rotation.y = atan2(move.x,move.z)
-		mob.cooldown -= delta
-		if dist < (2.4 if mob.boss else 1.6) and mob.cooldown <= 0:
-			play_clip(mob.anim,"attack_melee")
-			mob.cooldown = 1.3
-			if invuln <= 0:
-				hp -= 18 if mob.boss else 6
-				invuln = 0.45
-		elif dist>1.8:
-			play_clip(mob.anim,"run")
-		b.move_and_slide()
+		advance_mob(mob,delta)
+
 	if boss_defeated and z < -132:
 		finish_chapter()
+
+# Telegraph attacks, then resolve one impact only if the player is still in
+# front and within reach. A fallen enemy is recovered with HP unchanged.
+func advance_mob(mob: Dictionary, delta: float):
+	var b: CharacterBody3D = mob.body
+	var warning: Label3D = mob.warning
+	if b.position.y < -12.0:
+		b.position = mob.spawn
+		b.velocity = Vector3.ZERO
+		mob.windup = 0.0
+		mob.cooldown = 1.0
+		warning.visible = false
+		return
+	var offset: Vector3 = player.position-b.position
+	var flat = Vector3(offset.x,0,offset.z)
+	var distance = flat.length()
+	var reach = 2.4 if mob.boss else 1.6
+	var aligned_height = absf(offset.y) < (2.1 if mob.boss else 1.3)
+	mob.cooldown = maxf(0.0,float(mob.cooldown)-delta)
+	if not b.is_on_floor():
+		b.velocity.y -= GRAVITY*delta
+	b.velocity.x = 0.0
+	b.velocity.z = 0.0
+	if float(mob.windup) > 0.0:
+		mob.windup = maxf(0.0,float(mob.windup)-delta)
+		if mob.windup <= 0.0:
+			warning.visible = false
+			var strike: Vector3 = mob.strike_direction
+			if aligned_height and distance <= reach and (distance < 0.1 or strike.dot(flat.normalized()) > 0.35) and invuln <= 0.0:
+				hp -= 18 if mob.boss else 6
+				invuln = 0.45
+			mob.cooldown = 1.05 if mob.boss else 1.2
+	elif aligned_height and distance <= reach and mob.cooldown <= 0.0 and b.is_on_floor():
+		mob.windup = 0.72 if mob.boss else 0.46
+		mob.strike_direction = flat.normalized() if distance > 0.1 else Vector3.FORWARD
+		var strike: Vector3 = mob.strike_direction
+		mob.visual.rotation.y = atan2(strike.x,strike.z)
+		warning.visible = true
+		var enemy_anim: AnimationPlayer = mob.anim
+		if enemy_anim != null and enemy_anim.has_animation("attack_melee"):
+			enemy_anim.stop()
+			enemy_anim.play("attack_melee",0.08)
+	elif mob.cooldown < 0.65 and distance > reach*0.85:
+		var bounds: Rect2 = mob.bounds
+		var target = Vector3(clampf(player.position.x,bounds.position.x,bounds.end.x),b.position.y,clampf(player.position.z,bounds.position.y,bounds.end.y))
+		var movement = target-b.position
+		if movement.length() > 0.12:
+			var step = movement.limit_length(delta*(2.5 if mob.boss else 3.1))
+			b.velocity.x = step.x/maxf(delta,0.001)
+			b.velocity.z = step.z/maxf(delta,0.001)
+			mob.visual.rotation.y = atan2(step.x,step.z)
+			play_clip(mob.anim,"run")
+		else:
+			play_clip(mob.anim,"idle")
+	else:
+		if mob.cooldown < 0.65:
+			play_clip(mob.anim,"idle")
+	b.move_and_slide()
 
 func spawn_wave(n: int,z: float,count: int):
 	wave = n

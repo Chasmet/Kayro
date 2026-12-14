@@ -66,3 +66,10 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/vehicle_smoke.gd 2>&1 | tee /tmp/kayro-vehicle.log
           grep -q KAYRO_VEHICLE_OK /tmp/kayro-vehicle.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-vehicle.log
+      - name: Validate enemy warning, dodge and arena bounds
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --path . --script res://tests/enemy_ai_smoke.gd 2>&1 | tee /tmp/kayro-enemy-ai.log
+          grep -q KAYRO_ENEMY_AI_OK /tmp/kayro-enemy-ai.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-enemy-ai.log
