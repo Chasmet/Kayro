@@ -2,14 +2,14 @@ extends Node
 
 const CHAPTERS = [
 	["Noxara", "Le réveil du gantelet", Color("#ed9a4e"), Color("#263b4d"), "Colosse de fer"],
-	["Sylvaris", "Les racines du ciel", Color("#4bcfa2"), Color("#163f38"), "Gardien des racines"],
-	["Kharzon", "Les temples oubliés", Color("#eec16a"), Color("#70523c"), "Sphinx de pierre"],
-	["Néopolis", "Les rues de néon", Color("#c45eff"), Color("#22223f"), "Sentinelle de néon"],
-	["Abyssia", "Les profondeurs perdues", Color("#35cfff"), Color("#12394f"), "Léviathan"],
-	["Cryon", "Le silence des glaces", Color("#b6edff"), Color("#3d6581"), "Titan de givre"],
-	["Ignaros", "Le feu primordial", Color("#ff6944"), Color("#542c32"), "Forge vivante"],
-	["Astralis", "Les îles de l'infini", Color("#b9a2ff"), Color("#28284c"), "Oracle astral"],
-	["Oméga", "La forteresse", Color("#f76e82"), Color("#3d4658"), "Commandant Oméga"],
+	["Sylvaris", "Les racines du ciel", Color("#4bcfa2"), Color("#163f38"), "Thornyx"],
+	["Kharzon", "Les temples oubliés", Color("#eec16a"), Color("#70523c"), "Neonix"],
+	["Néopolis", "Les rues de néon", Color("#c45eff"), Color("#22223f"), "Fenryx"],
+	["Abyssia", "Les profondeurs perdues", Color("#35cfff"), Color("#12394f"), "Leviathor"],
+	["Cryon", "Le silence des glaces", Color("#b6edff"), Color("#3d6581"), "Malakar"],
+	["Ignaros", "Le feu primordial", Color("#ff6944"), Color("#542c32"), "Zarkhos"],
+	["Astralis", "Les îles de l'infini", Color("#b9a2ff"), Color("#28284c"), "Vorthex"],
+	["Oméga", "La forteresse", Color("#f76e82"), Color("#3d4658"), "Ignaroth"],
 	["L'Infini", "Le dernier fragment", Color("#f3dcff"), Color("#341f50"), "Varkhan"]
 ]
 const HERO_PATH = "res://assets/characters/main/kayro.glb"
@@ -97,12 +97,20 @@ var foot_visual_position = Vector3.ZERO
 var car_yaw = PI
 var last_vehicle_clip = ""
 
+const Realm = preload("res://scripts/realm.gd")
+const Guardian = preload("res://scripts/guardian.gd")
+var realm
+var score = preload("res://scripts/score.gd").new()
+var retries = 0
+
 func _ready():
+	add_child(score)
 	updates = UpdateService.new()
 	add_child(updates)
 	updates.changed.connect(refresh_update_ui)
 	var config = ConfigFile.new()
 	if config.load(SAVE) == OK:
+		score.enabled = config.get_value("audio","enabled",true)
 		unlocked = clampi(int(config.get_value("progress", "unlocked", 0)), 0, 9)
 	if ResourceLoader.exists(HERO_PATH):
 		hero_scene = load(HERO_PATH) as PackedScene
@@ -116,6 +124,8 @@ func _ready():
 
 func clear_game():
 	active = false
+	score.intensity = 0
+	realm = null
 	update_status = null
 	update_check_button = null
 	update_download_button = null
@@ -317,6 +327,9 @@ func box(parent: Node3D, position: Vector3, size: Vector3, color: Color, solid =
 func start_chapter(index: int):
 	clear_game()
 	chapter = clampi(index,0,9)
+	realm = Realm.new()
+	score.chapter = chapter
+	retries = 0
 	hp = 100
 	wave = 0
 	shards = 0
@@ -334,7 +347,7 @@ func start_chapter(index: int):
 	build_player()
 	build_hud()
 	active = true
-	notify("Avance vers le fragment", 3.0)
+	notify(Realm.GOALS[chapter]+" · Traverse les 3 anneaux", 4.0)
 
 func build_world():
 	var accent: Color = CHAPTERS[chapter][2]
@@ -357,27 +370,29 @@ func build_world():
 	light.light_color = accent.lerp(Color.WHITE, 0.75)
 	light.light_energy = 1.35
 	light.shadow_enabled = true
+	realm.setup(self,environment,light,ground,accent)
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 72613 + chapter * 1237
 	# A linear route with three arenas and jump gaps.
 	var zs = [0,-15,-30,-44,-60,-77,-94,-111,-128]
 	for i in range(zs.size()):
 		var z: float = zs[i]
-		var width = 15.0 if i in [0,2,4,6,8] else 8.0
+		var width = 15.0 if i%2 == 0 else [8,6,7,5.5,8,6.5,6,5.8,7,6][chapter]
+		var dx = 0 if i%2 == 0 else Realm.ROUTES[chapter][int(i/2)]
+		var platform = Node3D.new()
+		world.add_child(platform)
+		platform.position.x = dx
 		var length = 13.0 if i != 8 else 17.0
-		platforms.append(Vector3(0,0,z))
-		box(world,Vector3(0,-0.6,z),Vector3(width,1.2,length),ground,true)
-		box(world,Vector3(0,-1.45,z),Vector3(width*0.88,0.5,length*0.87),accent.darkened(0.55))
+		platforms.append(Vector3(dx,0,z))
+		var floor_body = box(platform,Vector3(0,-0.6,z),Vector3(width,1.2,length),ground,true)
+		floor_body.get_child(0).material_override = realm.surface
+		box(platform,Vector3(0,-1.45,z),Vector3(width*0.88,0.5,length*0.87),accent.darkened(0.55))
 		for sign_x in [-1,1]:
-			box(world,Vector3(sign_x*(width/2-0.18),0.05,z),Vector3(0.12,0.12,length),accent,false,true)
+			box(platform,Vector3(sign_x*(width/2-0.18),0.05,z),Vector3(0.12,0.12,length),accent,false,true)
 			for k in range(3):
 				var x = sign_x * (width/2 + rng.randf_range(1.7,6.0))
 				var zz = z + rng.randf_range(-6,6)
-				scenery(Vector3(x,-1,zz),rng,accent,ground)
-		for k in range(3):
-			var crystal = PrismMesh.new()
-			crystal.size = Vector3(0.42,0.8,0.42)
-			mesh(world,crystal,Vector3(-2.2+k*2.2,0.65,z),mat(accent,true))
+				realm.landmark(self,Vector3(x+dx,-1,zz),rng.randf_range(3.0,12.0),accent,rng)
 	if chapter == 0:
 		build_low_passage(accent,ground)
 		build_traversal_course(accent,ground)
@@ -528,38 +543,6 @@ func advance_traversal(delta: float):
 			notify("Parcours interrompu",0.9)
 		play_first_clip(anim,["land","idle"])
 
-func scenery(p: Vector3, rng: RandomNumberGenerator, accent: Color, ground: Color):
-	var h = rng.randf_range(3.0,12.0)
-	match chapter:
-		1:
-			var trunk = CylinderMesh.new()
-			trunk.top_radius = 0.24
-			trunk.bottom_radius = 0.6
-			trunk.height = h
-			mesh(world,trunk,p+Vector3.UP*h/2,mat(Color("#4b3533")))
-			var crown = SphereMesh.new()
-			crown.radius = 1.8
-			crown.height = 3.6
-			mesh(world,crown,p+Vector3.UP*h,mat(accent.darkened(0.35)))
-		2,5,7,9:
-			var rock = PrismMesh.new()
-			rock.size = Vector3(rng.randf_range(1,3),h,rng.randf_range(1,3))
-			var m = mesh(world,rock,p+Vector3.UP*h/2,mat(accent.darkened(0.22)))
-			m.rotation.y = rng.randf_range(0,TAU)
-		4:
-			var column = CylinderMesh.new()
-			column.height = h
-			column.top_radius = 0.6
-			column.bottom_radius = 1.1
-			mesh(world,column,p+Vector3.UP*h/2,mat(ground.lightened(0.2)))
-			var orb = SphereMesh.new()
-			orb.radius = 0.8
-			orb.height = 1.6
-			mesh(world,orb,p+Vector3.UP*h,mat(accent,true))
-		_:
-			box(world,p+Vector3.UP*h/2,Vector3(rng.randf_range(1.1,3.2),h,2.2),ground.lightened(0.18))
-			box(world,p+Vector3.UP*h/2+Vector3(0,0,1.12),Vector3(0.15,h*0.82,0.12),accent,false,true)
-
 func body_at(p: Vector3, radius: float, height: float) -> CharacterBody3D:
 	var body = CharacterBody3D.new()
 	world.add_child(body)
@@ -651,11 +634,12 @@ func make_mob(p: Vector3,boss = false):
 	var b = body_at(p,0.65 if boss else 0.32,2.8 if boss else 1.8)
 	b.collision_layer = 4
 	b.collision_mask = 1
-	var v = attach_model(b,enemy_scene,Color("#df7040") if not boss else CHAPTERS[chapter][2],boss)
+	var guardian = Guardian.new() if boss else null
+	var v = guardian.build(self,b) if boss else attach_model(b,enemy_scene,Color("#df7040"))
 	if not boss: normalize_visual(v,1.8)
 	var warning = Label3D.new()
 	b.add_child(warning)
-	warning.position.y = 3.0 if boss else 2.0
+	warning.position.y = Guardian.HEIGHT[chapter]+.4 if boss else 2.0
 	warning.text = "!"
 	warning.font_size = 52
 	warning.pixel_size = 0.008
@@ -671,7 +655,7 @@ func make_mob(p: Vector3,boss = false):
 	var half_length = 8.5 if arena_index == 8 else 6.5
 	var center_z: float = platforms[arena_index].z
 	var margin = 0.9 if boss else 0.6
-	mobs.append({"body":b,"visual":v,"anim":find_anim(v),"hp":180 if boss else 35,"boss":boss,"cooldown":1.0,
+	mobs.append({"guardian":guardian,"body":b,"visual":v,"anim":find_anim(v),"hp":180 if boss else 35,"boss":boss,"cooldown":1.0,
 		"spawn":p,"bounds":Rect2(-half_width+margin,center_z-half_length+margin,2.0*(half_width-margin),2.0*(half_length-margin)),
 		"windup":0.0,"strike_direction":Vector3.FORWARD,"warning":warning})
 	
@@ -713,6 +697,8 @@ func _physics_process(delta):
 	if not active:
 		return
 	elapsed += delta
+	realm.tick(self,delta)
+	score.intensity = 0 if mobs.is_empty() else (2 if wave == 4 else 1)
 	attack_timer = maxf(0,attack_timer-delta)
 	dodge_timer = maxf(0,dodge_timer-delta)
 	invuln = maxf(0,invuln-delta)
@@ -728,7 +714,7 @@ func _physics_process(delta):
 		update_camera(delta)
 		update_encounters(delta)
 		if hp <= 0:
-			start_chapter(chapter)
+			recover()
 		return
 	traversal_cooldown = maxf(0.0,traversal_cooldown-delta)
 	if not traversal.is_empty() or try_start_traversal(direction):
@@ -736,7 +722,7 @@ func _physics_process(delta):
 		update_camera(delta)
 		update_encounters(delta)
 		if hp <= 0:
-			start_chapter(chapter)
+			recover()
 		return
 	if player.is_on_floor(): jumps = 0
 	else: player.velocity.y -= GRAVITY*delta
@@ -788,7 +774,27 @@ func _physics_process(delta):
 	update_camera(delta)
 	update_encounters(delta)
 	if hp <= 0:
+		recover()
+
+func recover():
+	if wave == 0 or car_mode != "":
 		start_chapter(chapter)
+		return
+	retries += 1
+	hp = 100
+	invuln = 2.0
+	player.position = checkpoint
+	player.velocity = Vector3.ZERO
+	cancel_attack()
+	for m in mobs:
+		m.body.position = m.spawn
+		m.body.velocity = Vector3.ZERO
+		m.windup = 0.0
+		m.cooldown = 1.2
+		m.warning.visible = false
+		if m.boss: m.guardian.clear()
+	update_camera(1)
+	notify("Reprise au point de contrôle",2)
 
 func _unhandled_key_input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -811,6 +817,7 @@ func update_encounters(delta):
 			spawn_wave(3,-94,8)
 		elif wave == 3 and z < -116 and not boss_defeated:
 			wave = 4
+			checkpoint = Vector3(0,.1,-121)
 			make_mob(Vector3(0,0.1,-130),true)
 			notify("BOSS : "+str(CHAPTERS[chapter][4]),4.0)
 	for i in range(mobs.size()-1,-1,-1):
@@ -821,7 +828,9 @@ func update_encounters(delta):
 				boss_defeated = true
 				shards = 1
 				notify("Fragment récupéré ! Avance vers le portail.",4.0)
-			b.queue_free()
+				mob.guardian.defeat(self,mob)
+			else:
+				b.queue_free()
 			mobs.remove_at(i)
 			continue
 		advance_mob(mob,delta)
@@ -841,7 +850,9 @@ func update_encounters(delta):
 func advance_mob(mob: Dictionary, delta: float):
 	var b: CharacterBody3D = mob.body
 	var warning: Label3D = mob.warning
+	if mob.boss: mob.guardian.tick(self,mob,delta)
 	if b.position.y < -12.0:
+		if mob.boss: mob.guardian.clear()
 		b.position = mob.spawn
 		b.velocity = Vector3.ZERO
 		mob.windup = 0.0
@@ -851,7 +862,7 @@ func advance_mob(mob: Dictionary, delta: float):
 	var offset: Vector3 = player.position-b.position
 	var flat = Vector3(offset.x,0,offset.z)
 	var distance = flat.length()
-	var reach = 2.4 if mob.boss else 1.6
+	var reach = mob.guardian.range_for_move() if mob.boss else 1.6
 	var aligned_height = absf(offset.y) < (2.1 if mob.boss else 1.3)
 	mob.cooldown = maxf(0.0,float(mob.cooldown)-delta)
 	if not b.is_on_floor():
@@ -863,7 +874,10 @@ func advance_mob(mob: Dictionary, delta: float):
 		if mob.windup <= 0.0:
 			warning.visible = false
 			var strike: Vector3 = mob.strike_direction
-			if aligned_height and distance <= reach and (distance < 0.1 or strike.dot(flat.normalized()) > 0.35) and invuln <= 0.0:
+			var connected = distance <= reach and (distance < 0.1 or strike.dot(flat.normalized()) > 0.35)
+			if mob.boss: connected = mob.guardian.impact(self,mob,connected)
+			if aligned_height and connected and invuln <= 0.0:
+				score.play(4,-3)
 				hp -= 18 if mob.boss else 6
 				invuln = 0.45
 			mob.cooldown = 1.05 if mob.boss else 1.2
@@ -874,7 +888,9 @@ func advance_mob(mob: Dictionary, delta: float):
 		mob.visual.rotation.y = atan2(strike.x,strike.z)
 		warning.visible = true
 		var enemy_anim: AnimationPlayer = mob.anim
-		if enemy_anim != null and enemy_anim.has_animation("attack_melee"):
+		if mob.boss:
+			mob.windup = mob.guardian.telegraph(self,mob)
+		elif enemy_anim != null and enemy_anim.has_animation("attack_melee"):
 			enemy_anim.stop()
 			enemy_anim.play("attack_melee",0.08)
 	elif b.is_on_floor() and mob.cooldown < 0.65 and distance > reach*0.85:
@@ -897,7 +913,7 @@ func advance_mob(mob: Dictionary, delta: float):
 func refresh_combat_hud():
 	if not is_instance_valid(hud): return
 	if wave == 4 and not boss_defeated and not mobs.is_empty():
-		hud.text = "VIE %d · BOSS %d/180 PV" % [maxi(hp,0),maxi(int(mobs[0].hp),0)]
+		hud.text = "VIE %d · BOSS %d/180 PV · PHASE %d" % [maxi(hp,0),maxi(int(mobs[0].hp),0),mobs[0].guardian.phase+1]
 	elif wave in [1,2,3] and not mobs.is_empty():
 		hud.text = "VIE %d · VAGUE %d/3 · ENNEMIS %d" % [maxi(hp,0),wave,mobs.size()]
 	else:
@@ -915,7 +931,9 @@ func finish_chapter():
 	active = false
 	unlocked = maxi(unlocked,mini(chapter+1,9))
 	var cfg = ConfigFile.new()
+	cfg.load(SAVE)
 	cfg.set_value("progress","unlocked",unlocked)
+	cfg.set_value("fragments",str(chapter),true)
 	cfg.save(SAVE)
 	var root = ui.get_child(0)
 	var panel = PanelContainer.new()
@@ -930,6 +948,7 @@ func finish_chapter():
 	panel.add_child(col)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_child(text_label("FRAGMENT RÉCUPÉRÉ",32))
+	col.add_child(text_label(Realm.REWARDS[chapter]+" · %d/3" % realm.collected,23))
 	if chapter < 9:
 		col.add_child(button("MONDE SUIVANT",start_chapter.bind(chapter+1)))
 	else:
@@ -955,7 +974,18 @@ func show_settings():
 	col.add_theme_constant_override("separation",24)
 	scroll.add_child(col)
 	col.add_child(text_label("RÉGLAGES", 44))
-	col.add_child(text_label("MISES À JOUR", 32))
+	var music = CheckButton.new()
+	music.text = "Musique et effets sonores"
+	music.add_theme_font_size_override("font_size",26)
+	music.button_pressed = score.enabled
+	music.toggled.connect(func(on):
+		score.enabled = on
+		var cfg = ConfigFile.new()
+		cfg.load(SAVE)
+		cfg.set_value("audio","enabled",on)
+		cfg.save(SAVE))
+	col.add_child(music)
+	col.add_child(text_label("MISE À JOUR AUTOMATIQUE", 32))
 	col.add_child(text_label("Version installée : " + updates.installed_version(), 24))
 	var automatic = CheckButton.new()
 	automatic.text = "Vérifier au démarrage"
@@ -993,6 +1023,10 @@ func refresh_update_ui():
 func update_camera(delta: float):
 	var focus = player.global_position + Vector3(0,1.15,-1.15)
 	var target = player.global_position + Vector3(0,2.55,4.4)
+	if wave == 4 and not mobs.is_empty():
+		var boss_pos = mobs[0].body.global_position
+		focus = player.global_position.lerp(boss_pos,.43)+Vector3.UP*1.35
+		target = focus+Vector3(0,5.6,9.3+absf(player.position.x-boss_pos.x)*1.5)
 	camera.global_position = camera.global_position.lerp(target, minf(delta*9.0,1.0))
 	camera.look_at(focus)
 
@@ -1141,7 +1175,10 @@ func advance_attack_hit(delta: float):
 		var offset = mob.body.global_position - player.global_position
 		var flat = Vector3(offset.x,0,offset.z)
 		if absf(offset.y)<1.9 and flat.length() <= reach and (flat.length()<0.5 or facing.dot(flat.normalized()) > -0.15):
-			mob.hp -= damage
+			mob.hp -= damage + (4 if realm.collected == 3 else 0)
+			score.play(4,3 if damage == 18 else -2)
+			if mob.anim and mob.windup <= 0 and mob.anim.has_animation("hit"):
+				mob.anim.play("hit",.05)
 
 func cancel_attack():
 	pending_hit = ""

@@ -12,6 +12,8 @@ jobs:
     container: barichello/godot-ci:4.3
     steps:
       - uses: actions/checkout@v4
+      - name: Extract original chapter models
+        run: sh tools/prepare.sh
       - name: Configure export templates and Android SDK
         shell: bash
         run: |
@@ -34,7 +36,15 @@ jobs:
           SETTINGS
           mkdir -p build
       - name: Import
-        run: godot --headless --editor --path . --import --quit
+        run: godot --headless --editor --path . --import
+      - name: Verify ten bosses, patterns and rewards
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 180 godot --headless --path . --script res://tests/campaign.gd 2>&1 | tee /tmp/campaign.log
+          grep -q CAMPAIGN_OK /tmp/campaign.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/campaign.log
+
       - name: Build debug APK
         run: godot --headless --verbose --path . --export-debug Android build/KAYRO-debug.apk
       - name: Check APK
@@ -114,11 +124,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.11
+      - name: Publish compatible test update v0.1.12
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.11"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.12"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py

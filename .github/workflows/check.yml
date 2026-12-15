@@ -9,8 +9,18 @@ jobs:
     container: barichello/godot-ci:4.3
     steps:
       - uses: actions/checkout@v4
+      - name: Extract original chapter models
+        run: sh tools/prepare.sh
       - name: Import project
-        run: godot --headless --editor --path . --import --quit
+        run: godot --headless --editor --path . --import
+      - name: Verify ten bosses, patterns and rewards
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 180 godot --headless --path . --script res://tests/campaign.gd 2>&1 | tee /tmp/campaign.log
+          grep -q CAMPAIGN_OK /tmp/campaign.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/campaign.log
+
       - name: Start menu
         run: godot --headless --path . --quit-after 120
       - name: Test ten worlds and spawn waves

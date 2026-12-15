@@ -7,3 +7,7 @@
 *.apk
 *.aab
 export_credentials.cfg
+*.import
+*.uid
+/assets/characters/**/*.png
+/assets/characters/bosses/boss_0[2378]_*.glb
