@@ -14,6 +14,7 @@ func run_test():
 		g.update_encounters(.01)
 		g.update_camera(1)
 		g.realm.tick(g,.016)
+		g.realm.course_tick(g,.016)
 		for frame in range(6):
 			await RenderingServer.frame_post_draw
 		var img = root.get_texture().get_image()

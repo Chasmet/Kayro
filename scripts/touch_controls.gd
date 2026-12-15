@@ -16,6 +16,7 @@ var crouch_on = false
 var combo_menu = false
 var context_label = ""
 var vehicle_mode = false
+var power_text = ""
 
 func set_context(value: String, mounted: bool):
 	if context_label == value and vehicle_mode == mounted:
@@ -44,9 +45,11 @@ func actions() -> Array:
 	var result = ["punch_left","punch_right","kick_left","kick_right","double_kick","close","dodge_left","dodge","dodge_right"] if combo_menu else ["jump","sprint","attack","kick","crouch","combos","dodge_left","dodge","dodge_right"]
 	if context_label != "":
 		result.append("context")
+	if power_text != "": result.append("power")
 	return result
 
 func action_rect(action: String) -> Rect2:
+	if action == "power": return Rect2(37,size.y-415,216,88)
 	if action == "context" and context_label != "":
 		var w = minf(340.0,size.x*0.49)
 		return Rect2(size.x-w-20,size.y-544,w,88) if not vehicle_mode else Rect2(size.x-w-20,size.y-135,w,96)
@@ -69,6 +72,7 @@ func action_center(action: String) -> Vector2:
 func label_for(action: String) -> String:
 	match action:
 		"context": return context_label
+		"power": return power_text
 		"jump": return "Saut"
 		"sprint": return "Sprint"
 		"attack": return "Poing"
@@ -97,6 +101,7 @@ func _draw():
 		var held = action_ids.values().has(action) or (action == "sprint" and sprint_on) or (action == "crouch" and crouch_on)
 		var color = Color("#d89a4e") if action in ["jump","sprint"] else (Color("#523526") if action in ["kick","kick_left","kick_right","double_kick"] else Color("#163644"))
 		if action == "context": color = Color("#26746b")
+		if action == "power": color = Color("#693b86")
 		if held: color = Color("#278a8b")
 		var style = StyleBoxFlat.new()
 		style.bg_color = color

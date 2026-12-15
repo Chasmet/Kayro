@@ -101,7 +101,7 @@ const Realm = preload("res://scripts/realm.gd")
 const Guardian = preload("res://scripts/guardian.gd")
 var realm
 var score = preload("res://scripts/score.gd").new()
-var retries = 0
+
 
 func _ready():
 	add_child(score)
@@ -180,6 +180,10 @@ func style(color: Color, radius = 20) -> StyleBoxFlat:
 
 func text_label(value: String, size: int) -> Label:
 	var l = Label.new()
+	l.add_theme_color_override("font_shadow_color",Color(0,0,0,.92))
+	l.add_theme_constant_override("shadow_offset_y",2)
+	l.add_theme_constant_override("outline_size",5)
+	l.add_theme_color_override("font_outline_color",Color(.02,.04,.09,.75))
 	l.text = value
 	l.add_theme_font_size_override("font_size", size)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -262,7 +266,7 @@ func show_help():
 	var col = VBoxContainer.new()
 	panel.add_child(col)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	var info = text_label("COMMANDES\n\nFlèches : déplacement\nSAUT : double saut\nPOING / PIED : alternance G/D\nCOUPS : choix et double pied\nESQUIVE : gauche / centre / droite\nAvance vers les parcours signalés : auto\nPC : ZQSD / WASD, espace, F, C, Maj", 25)
+	var info = text_label("COMMANDES\n\nFlèches : déplacement\nSAUT : double saut\nPOING / PIED : alternance G/D\nCOUPS : choix et double pied\nESQUIVE : gauche / centre / droite\nAvance vers les parcours signalés : auto\nPouvoir au-dessus du joystick · R sur PC\n3 anneaux = frappes renforcées\nPC : ZQSD / WASD, espace, F, C, Maj", 25)
 	col.add_child(info)
 	col.add_child(button("RETOUR", show_menu))
 
@@ -286,7 +290,8 @@ func show_chapters():
 	scroll.add_child(col)
 	col.add_child(text_label("LES DIX MONDES", 40))
 	for i in range(CHAPTERS.size()):
-		var b = button("%02d  ·  %s" % [i+1, CHAPTERS[i][0]], start_chapter.bind(i))
+		var b = button("%02d  ·  %s   /   %s" % [i+1, CHAPTERS[i][0],CHAPTERS[i][4]], start_chapter.bind(i))
+		b.add_theme_font_size_override("font_size",24)
 		b.disabled = i > unlocked
 		col.add_child(b)
 	col.add_child(button("RETOUR", show_menu))
@@ -329,7 +334,6 @@ func start_chapter(index: int):
 	chapter = clampi(index,0,9)
 	realm = Realm.new()
 	score.chapter = chapter
-	retries = 0
 	hp = 100
 	wave = 0
 	shards = 0
@@ -344,6 +348,7 @@ func start_chapter(index: int):
 	world = Node3D.new()
 	add_child(world)
 	build_world()
+	realm.build_course(self,CHAPTERS[chapter][2])
 	build_player()
 	build_hud()
 	active = true
@@ -368,7 +373,7 @@ func build_world():
 	world.add_child(light)
 	light.rotation_degrees = Vector3(-48,-35,0)
 	light.light_color = accent.lerp(Color.WHITE, 0.75)
-	light.light_energy = 1.35
+	light.light_energy = 1.11
 	light.shadow_enabled = true
 	realm.setup(self,environment,light,ground,accent)
 	var rng = RandomNumberGenerator.new()
@@ -382,7 +387,7 @@ func build_world():
 		var platform = Node3D.new()
 		world.add_child(platform)
 		platform.position.x = dx
-		var length = 13.0 if i != 8 else 17.0
+		var length = 17.0 if i == 8 else (14.6 if i%2 == 1 and chapter != 0 else 13.0)
 		platforms.append(Vector3(dx,0,z))
 		var floor_body = box(platform,Vector3(0,-0.6,z),Vector3(width,1.2,length),ground,true)
 		floor_body.get_child(0).material_override = realm.surface
@@ -677,6 +682,7 @@ func build_hud():
 	top.add_child(hud)
 	message = text_label("",25)
 	message.modulate = Color("#eec16a")
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	top.add_child(message)
 	var pause = button("MENU",show_menu)
 	pause.custom_minimum_size = Vector2(130,58)
@@ -698,6 +704,7 @@ func _physics_process(delta):
 		return
 	elapsed += delta
 	realm.tick(self,delta)
+	realm.course_tick(self,delta)
 	score.intensity = 0 if mobs.is_empty() else (2 if wave == 4 else 1)
 	attack_timer = maxf(0,attack_timer-delta)
 	dodge_timer = maxf(0,dodge_timer-delta)
@@ -727,6 +734,7 @@ func _physics_process(delta):
 	if player.is_on_floor(): jumps = 0
 	else: player.velocity.y -= GRAVITY*delta
 	if jump_pressed and jumps < 2:
+		score.play(3,-9,-16)
 		player.velocity.y = 8.0
 		jumps += 1
 		if attack_timer <= 0 and dodge_timer <= 0:
@@ -736,6 +744,7 @@ func _physics_process(delta):
 		facing = Vector3(direction.x,0,direction.y).normalized()
 		visual.rotation.y = atan2(facing.x,facing.z)
 	if dodge_pressed and dodge_timer <= 0:
+		score.play(3,-5,-11)
 		dodge_timer = 0.34
 		invuln = 0.45
 		dodge_vector = Vector3(float(dodge_side),0,0) if dodge_side != 0 else facing
@@ -780,7 +789,6 @@ func recover():
 	if wave == 0 or car_mode != "":
 		start_chapter(chapter)
 		return
-	retries += 1
 	hp = 100
 	invuln = 2.0
 	player.position = checkpoint
@@ -801,6 +809,7 @@ func _unhandled_key_input(event):
 		match event.physical_keycode:
 			KEY_SPACE: on_foot_action("jump")
 			KEY_F: on_foot_action("punch_right")
+			KEY_R: on_foot_action("power")
 			KEY_C: on_foot_action("crouch_off" if crouching else "crouch_on")
 			KEY_SHIFT: on_foot_action("dodge")
 			KEY_E: on_foot_action("context")
@@ -823,6 +832,9 @@ func update_encounters(delta):
 	for i in range(mobs.size()-1,-1,-1):
 		var mob = mobs[i]
 		var b: CharacterBody3D = mob.body
+		if mob.boss and chapter == 9 and realm.collected < 3 and mob.hp <= 60:
+			mob.hp = 61
+			if notice_timer <= 0: notify("Bouclier · Traverse les trois anneaux",2)
 		if mob.hp <= 0:
 			if mob.boss:
 				boss_defeated = true
@@ -851,6 +863,10 @@ func advance_mob(mob: Dictionary, delta: float):
 	var b: CharacterBody3D = mob.body
 	var warning: Label3D = mob.warning
 	if mob.boss: mob.guardian.tick(self,mob,delta)
+	if mob.boss and chapter == 9 and mob.guardian.phase == 1 and realm.collected < 3:
+		for i in range(3):
+			if realm.pickups[i].visible:
+				realm.pickups[i].position = Vector3((i-1)*4,1,-125-4*(i%2))
 	if b.position.y < -12.0:
 		if mob.boss: mob.guardian.clear()
 		b.position = mob.spawn
@@ -1025,8 +1041,8 @@ func update_camera(delta: float):
 	var target = player.global_position + Vector3(0,2.55,4.4)
 	if wave == 4 and not mobs.is_empty():
 		var boss_pos = mobs[0].body.global_position
-		focus = player.global_position.lerp(boss_pos,.43)+Vector3.UP*1.35
-		target = focus+Vector3(0,5.6,9.3+absf(player.position.x-boss_pos.x)*1.5)
+		focus = player.global_position.lerp(boss_pos,.36)+Vector3.UP*.38
+		target = focus+Vector3(0,5.9,10.2+absf(player.position.x-boss_pos.x)*1.5)
 	camera.global_position = camera.global_position.lerp(target, minf(delta*9.0,1.0))
 	camera.look_at(focus)
 
@@ -1095,6 +1111,7 @@ func on_foot_action(action: String):
 		sync_stance_controls()
 		return
 	match action:
+		"power": realm.activate(self)
 		"jump":
 			if not crouching or set_crouching(false):
 				jump_pressed = true
@@ -1142,6 +1159,19 @@ func prepare_combat_clips():
 		library.add_animation("kick_right", anim.get_animation("kick").duplicate(true) as Animation)
 
 func execute_attack(action: String):
+	# A stationary strike locks to the closest foe in the forward half-plane.
+	if move_touch.length_squared()<.01:
+		var nearest = 3.2
+		var aim = facing
+		for foe in mobs:
+			var line = foe.body.position-player.position
+			line.y = 0
+			if line.length()>.1 and line.length()<nearest and line.dot(facing)>=0:
+				nearest = line.length()
+				aim = line.normalized()
+		facing = aim
+		visual.rotation.y = atan2(aim.x,aim.z)
+	score.play(3,-7,-13)
 	last_attack = action
 	last_attack_clip = ""
 	var candidates = [action]
