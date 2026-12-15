@@ -9,6 +9,8 @@ func run_test():
 	g.set_physics_process(false)
 	for c in range(10):
 		g.start_chapter(c)
+		g.realm.course_tick(g,.01)
+		assert(g.controls.actions().has("power"))
 		await physics_frame
 		for gem in g.realm.pickups:
 			g.player.position = gem.position-Vector3.UP
@@ -37,6 +39,8 @@ func run_test():
 			assert(m.guardian.phase == phase and m.windup>0 and m.warning.visible)
 			g.advance_mob(m,1.0)
 			assert(g.hp == life-18 and m.guardian.marks.is_empty())
+		g.on_foot_action("power")
+		assert(g.realm.recharge>0)
 		g.recover()
 		assert(g.hp == 100 and g.player.position == g.checkpoint)
 		m.hp = 0

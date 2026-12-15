@@ -1,6 +1,7 @@
-"""Publish the explicitly approved 0.1.12 test update, only if signing matches 0.1.11."""
+"""Publish the explicitly approved 0.1.13 test update, only if signing matches 0.1.11."""
 import hashlib
 import io
+import time
 import json
 import os
 import pathlib
@@ -11,7 +12,7 @@ import urllib.error
 import zipfile
 
 API = "https://api.github.com/repos/Chasmet/Kayro"
-TAG = "v0.1.12"
+TAG = "v0.1.13"
 APK = pathlib.Path("build/KAYRO-debug.apk")
 BASE_ARTIFACT = 16719869929
 TOKEN = os.environ["GH_TOKEN"]
@@ -63,8 +64,8 @@ def main():
         raise RuntimeError("Existing incomplete release: inspect before retrying")
     release = json.loads(api(API + "/releases", json.dumps({
         "tag_name": TAG, "target_commitish": HEAD,
-        "name": "KAYRO 0.1.12 — Version de test Android",
-        "body": "Dix gardiens originaux, combats en trois phases, parcours et objectifs par monde, musique adaptative, éclairage, textures et reprise aux arènes. Version de test Android.",
+        "name": "KAYRO 0.1.13 — Version de test Android",
+        "body": "Pouvoirs tactiles, dangers par monde et trois échos pour briser le bouclier final. Dix gardiens originaux, combats en trois phases, parcours et objectifs par monde, musique adaptative, éclairage, textures et reprise aux arènes. Version de test Android.",
         "draft": True, "prerelease": False
     }).encode(), "POST"))
     upload = release["upload_url"].split("{")[0] + "?name=KAYRO.apk"
@@ -77,6 +78,24 @@ def main():
         raise RuntimeError("APK checksum mismatch")
     final = json.loads(api(API+"/releases/"+str(release["id"]),json.dumps({"draft":False}).encode(),"PATCH"))
     print("Published:",final["html_url"])
+    for attempt in range(6):
+        latest = json.loads(api(API+"/releases/latest"))
+        if latest["tag_name"] == TAG:
+            break
+        time.sleep(5)
+    else:
+        raise RuntimeError("Published tag is not latest")
+    public = next(a for a in latest["assets"] if a["name"] == "KAYRO.apk")
+    expected = "https://github.com/Chasmet/Kayro/releases/download/"+TAG+"/KAYRO.apk"
+    if public["browser_download_url"] != expected:
+        raise RuntimeError("Unexpected download location")
+    with urllib.request.urlopen(expected,timeout=180) as response:
+        remote = hashlib.sha256()
+        for block in iter(lambda: response.read(1048576), b""):
+            remote.update(block)
+    if remote.digest() != hashlib.sha256(payload).digest():
+        raise RuntimeError("Public APK mismatch")
+    print("Verified public download", remote.hexdigest())
 
 if __name__ == "__main__":
     main()
