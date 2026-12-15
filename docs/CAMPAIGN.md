@@ -1,4 +1,4 @@
-# KAYRO • Campagne Android 0.1.13
+# KAYRO • Campagne Android 0.1.14
 
 Le modèle de chaque monde suit la numérotation des fichiers V3. Les sources restent intactes sur assets/bosses. Après un clonage, exécuter `sh tools/prepare.sh` avant l'import dans Godot 4.3. Les quatre archives du dépôt contiennent chacune un GLB portant le même nom. Les deux workflows les extraient avant l'import. Un seul gardien est instancié à la fois.
 
@@ -28,3 +28,5 @@ Les chapitres partagent neuf plateformes, trois vagues et le modèle Krazek. L�
 Le test de campagne place le joueur aux points à contrôler et règle les PV pour isoler les phases. Il ne valide ni une traversée manuelle complète, ni le rendu et la fluidité sur téléphone. La vérification des mises à jour se règle au démarrage. Le bouton de téléchargement ouvre l'APK GitHub dans le navigateur. Android demande confirmation.
 
 Le test routes.gd pilote les déplacements et les 80 sauts au rythme fixe de 60 images par seconde. Il retire les ennemis pour isoler les collisions et les distances. L’IA et les coups sont contrôlés séparément.
+
+Dans Réglages, le mode léger réduit les décors et les particules et désactive les ombres. Le choix reste enregistré pour les parties suivantes. Les deux modes utilisent les mêmes collisions et gardiens.

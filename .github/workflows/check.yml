@@ -97,3 +97,10 @@ jobs:
           timeout 150 godot --headless --fixed-fps 60 --script tests/routes.gd 2>&1 | tee /tmp/routes.log
           test "$(grep -c ROUTE_OK /tmp/routes.log)" -eq 10
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/routes.log
+      - name: Verify traversal powers and Varkhan shield
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90 godot --headless --fixed-fps 60 --script tests/powers.gd 2>&1 | tee /tmp/powers.log
+          grep -q VARKHAN_SHIELD_OK /tmp/powers.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/powers.log

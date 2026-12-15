@@ -100,6 +100,8 @@ var last_vehicle_clip = ""
 const Realm = preload("res://scripts/realm.gd")
 const Guardian = preload("res://scripts/guardian.gd")
 var realm
+var boss_meter: ProgressBar
+var economy = false
 var score = preload("res://scripts/score.gd").new()
 
 
@@ -110,6 +112,7 @@ func _ready():
 	updates.changed.connect(refresh_update_ui)
 	var config = ConfigFile.new()
 	if config.load(SAVE) == OK:
+		economy = config.get_value("video","economy",false)
 		score.enabled = config.get_value("audio","enabled",true)
 		unlocked = clampi(int(config.get_value("progress", "unlocked", 0)), 0, 9)
 	if ResourceLoader.exists(HERO_PATH):
@@ -374,7 +377,7 @@ func build_world():
 	light.rotation_degrees = Vector3(-48,-35,0)
 	light.light_color = accent.lerp(Color.WHITE, 0.75)
 	light.light_energy = 1.11
-	light.shadow_enabled = true
+	light.shadow_enabled = not economy
 	realm.setup(self,environment,light,ground,accent)
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 72613 + chapter * 1237
@@ -394,10 +397,12 @@ func build_world():
 		box(platform,Vector3(0,-1.45,z),Vector3(width*0.88,0.5,length*0.87),accent.darkened(0.55))
 		for sign_x in [-1,1]:
 			box(platform,Vector3(sign_x*(width/2-0.18),0.05,z),Vector3(0.12,0.12,length),accent,false,true)
-			for k in range(3):
-				var x = sign_x * (width/2 + rng.randf_range(1.7,6.0))
+			for k in range(1 if economy else 3):
+				# Keep the entire prop outside the chase camera corridor, including bends.
+				var margin = 6.2 if chapter in [4,7,9] else 3.2
+				var x = sign_x * (maxf(8.0,width/2+absf(dx)) + margin + rng.randf_range(0,5))
 				var zz = z + rng.randf_range(-6,6)
-				realm.landmark(self,Vector3(x+dx,-1,zz),rng.randf_range(3.0,12.0),accent,rng)
+				realm.landmark(self,Vector3(x,-1,zz),rng.randf_range(3.0,12.0),accent,rng)
 	if chapter == 0:
 		build_low_passage(accent,ground)
 		build_traversal_course(accent,ground)
@@ -680,6 +685,16 @@ func build_hud():
 	top.add_child(title)
 	hud = text_label("",26)
 	top.add_child(hud)
+	boss_meter = ProgressBar.new()
+	boss_meter.max_value = 180
+	boss_meter.show_percentage = false
+	boss_meter.custom_minimum_size = Vector2(0,13)
+	boss_meter.add_theme_stylebox_override("background",style(Color("#141221"),5))
+	var fill = style(CHAPTERS[chapter][2],5)
+	fill.border_color = Color("#ffefd4")
+	boss_meter.add_theme_stylebox_override("fill",fill)
+	top.add_child(boss_meter)
+	boss_meter.visible = false
 	message = text_label("",25)
 	message.modulate = Color("#eec16a")
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -928,7 +943,9 @@ func advance_mob(mob: Dictionary, delta: float):
 
 func refresh_combat_hud():
 	if not is_instance_valid(hud): return
-	if wave == 4 and not boss_defeated and not mobs.is_empty():
+	boss_meter.visible = wave == 4 and not boss_defeated and not mobs.is_empty()
+	if boss_meter.visible:
+		boss_meter.value = mobs[0].hp
 		hud.text = "VIE %d · BOSS %d/180 PV · PHASE %d" % [maxi(hp,0),maxi(int(mobs[0].hp),0),mobs[0].guardian.phase+1]
 	elif wave in [1,2,3] and not mobs.is_empty():
 		hud.text = "VIE %d · VAGUE %d/3 · ENNEMIS %d" % [maxi(hp,0),wave,mobs.size()]
@@ -990,6 +1007,17 @@ func show_settings():
 	col.add_theme_constant_override("separation",24)
 	scroll.add_child(col)
 	col.add_child(text_label("RÉGLAGES", 44))
+	var quality = CheckButton.new()
+	quality.text = "Mode léger · sans ombres, décor réduit"
+	quality.add_theme_font_size_override("font_size",25)
+	quality.button_pressed = economy
+	quality.toggled.connect(func(on):
+		economy = on
+		var cfg = ConfigFile.new()
+		cfg.load(SAVE)
+		cfg.set_value("video","economy",on)
+		cfg.save(SAVE))
+	col.add_child(quality)
 	var music = CheckButton.new()
 	music.text = "Musique et effets sonores"
 	music.add_theme_font_size_override("font_size",26)
