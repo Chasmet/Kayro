@@ -1,0 +1,27 @@
+name: Portrait preview
+on:
+  push:
+    branches: [qa/portrait-v3]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri imagemagick
+          sh tools/prepare.sh
+          godot --headless --editor --import
+          mkdir -p /tmp/shots
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 450 xvfb-run -a godot --audio-driver Dummy --script tests/portrait.gd >/tmp/render.log 2>&1 || { tail -100 /tmp/render.log; exit 1; }
+          cat /tmp/render.log
+          montage /tmp/shots/*.png -tile 5x2 -geometry 200x356+1+1 -quality 76 /tmp/preview.jpg
+          echo "PREVIEW_$(base64 -w0 /tmp/preview.jpg)" 
+          ! grep -E 'ERROR|Shader compilation failed' /tmp/render.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KAYRO-portraits
+          path: /tmp/shots
