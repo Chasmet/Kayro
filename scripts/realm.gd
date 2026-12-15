@@ -50,7 +50,7 @@ func setup(g,env,light,base,tint):
 	rim.light_color = tint
 	rim.light_energy = .51
 	motes = CPUParticles3D.new()
-	motes.amount = 98
+	motes.amount = 24 if g.economy else 98
 	motes.lifetime = 5
 	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	motes.emission_box_extents = Vector3(8,6,14)
@@ -153,6 +153,7 @@ var protected_time = 0.0
 var hazards = []
 var next_hint = 0
 var shield
+var backdrop
 
 func build_course(g,tint):
 	var c = g.chapter
@@ -174,6 +175,7 @@ func build_course(g,tint):
 
 func course_tick(g,dt):
 	var c = g.chapter
+	backdrop.visible = g.player.position.z < -74
 	var old = ceili(recharge)
 	recharge = maxf(0,recharge-dt)
 	protected_time = maxf(0,protected_time-dt)
@@ -263,11 +265,14 @@ func activate(g):
 		if c in [0,1]: break
 
 func skyline(g,base,tint):
+	var curtain = Node3D.new()
+	g.world.add_child(curtain)
+	backdrop = curtain
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 799+g.chapter*113
 	var c = g.chapter
 	# Lower strata behind the far edge. Avoid empty horizons at the end of the route.
-	for row in range(2):
+	for row in range(1 if g.economy else 2):
 		for i in range(-6,7):
 			var x = 4.5*i+rng.randf_range(-1,1)
 			var z = -144-row*12+rng.randf_range(-3,3)
@@ -277,22 +282,22 @@ func skyline(g,base,tint):
 			if c in [0,3,8]:
 				shape = BoxMesh.new()
 				shape.size = Vector3(4.1,y+14,4)
-				for k in range(3):
-					g.box(g.world,Vector3(x-1+k,y-4,z+2.03),Vector3(.1,6,.1),tint.darkened(.56),false,true)
+				for k in range(1 if g.economy else 3):
+					g.box(curtain,Vector3(x-1+k,y-4,z+2.03),Vector3(.1,6,.1),tint.darkened(.56),false,true)
 			else:
 				shape = CylinderMesh.new()
 				shape.height = y+14
 				shape.radial_segments = 7
 				shape.top_radius = .12 if c in [2,5,7,9] else 1.85
 				shape.bottom_radius = 4.3
-			var spire = g.mesh(g.world,shape,Vector3(x,(y-14)*.5,z),mat)
+			var spire = g.mesh(curtain,shape,Vector3(x,(y-14)*.5,z),mat)
 			spire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if c in [5,7,9]: spire.rotation.z = rng.randf_range(-.42,.42)
 			if c == 1:
 				var leaf = SphereMesh.new()
 				leaf.radial_segments = 9
 				leaf.rings = 4
-				g.mesh(g.world,leaf,Vector3(x,y,z),g.mat(tint.darkened(.68))).scale = Vector3(9,5,8)
+				g.mesh(curtain,leaf,Vector3(x,y,z),g.mat(tint.darkened(.68))).scale = Vector3(9,5,8)
 	var halo = ring(g,Vector3(0,3.8,-139),[5.4,6,6.6,5.8,7.2,6,6,7,5.8,7.4][c],tint.darkened(.34))
 	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var arch = ring(g,halo.position+Vector3.BACK*.25,halo.mesh.outer_radius*1.09,tint)
