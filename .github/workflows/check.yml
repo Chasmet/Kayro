@@ -16,6 +16,14 @@ jobs:
         run: sh tools/prepare.sh
       - name: Import project
         run: godot --headless --editor --path . --import
+      - name: Validate Néox autonomous exploration and combat recall
+        shell: bash
+        run: |
+          set -eo pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          timeout 150 godot --headless --fixed-fps 60 --script tests/neox_autonomy.gd 2>&1 | tee /tmp/neox.log
+          grep -q KAYRO_NEOX_AUTONOMY_OK /tmp/neox.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/neox.log || exit 1
       - name: Validate fifty quests, gate, companion AI and saved progress
         shell: bash
         run: |

@@ -92,6 +92,14 @@ jobs:
             grep -q "KAYRO_${script^^}_OK" /tmp/$script.log
             ! grep -E 'SCRIPT ERROR|Parse Error|SHADER ERROR' /tmp/$script.log || exit 1
           done
+      - name: Validate Néox autonomous exploration and combat recall
+        shell: bash
+        run: |
+          set -eo pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          timeout 150 godot --headless --fixed-fps 60 --script tests/neox_autonomy.gd 2>&1 | tee /tmp/neox.log
+          grep -q KAYRO_NEOX_AUTONOMY_OK /tmp/neox.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/neox.log || exit 1
       - name: Validate fifty quests, gate, companion AI and saved progress
         shell: bash
         run: |
@@ -228,11 +236,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.26
+      - name: Publish compatible test update v0.1.27
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.26"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.27"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py

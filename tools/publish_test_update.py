@@ -1,4 +1,4 @@
-"""Publish 0.1.26 after validation, only if signing matches the previous public 0.1.25 APK."""
+"""Publish 0.1.27 after validation, only if signing matches the previous public 0.1.26 APK."""
 import hashlib
 import io
 import time
@@ -12,8 +12,8 @@ import urllib.error
 import zipfile
 
 API = "https://api.github.com/repos/Chasmet/Kayro"
-TAG = "v0.1.26"
-BASE_TAG = "v0.1.25"
+TAG = "v0.1.27"
+BASE_TAG = "v0.1.26"
 APK = pathlib.Path("build/KAYRO-debug.apk")
 TOKEN = os.environ["GH_TOKEN"]
 HEAD = os.environ["GITHUB_SHA"]
@@ -43,7 +43,7 @@ def signer(path):
 def main():
     # The baseline Android 14 test build drives the first quest, reloads the profile
     # and exercises the three cameras. Do not release if that test fails.
-    if TAG == "v0.1.26":
+    if TAG in ("v0.1.26", "v0.1.27"):
         for _ in range(60):
             run = json.loads(api(API+"/actions/runs/51058103487"))
             if run["status"] == "completed":
@@ -93,6 +93,19 @@ def main():
     with urllib.request.urlopen(previous, timeout=180) as response, old.open("wb") as target:
         for chunk in iter(lambda: response.read(1048576), b""):
             target.write(chunk)
+    aapt = pathlib.Path(os.environ["ANDROID_HOME"]) / "build-tools/34.0.0/aapt"
+    def identity(path):
+        result = subprocess.check_output([str(aapt), "dump", "badging", str(path)], text=True)
+        match = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", result)
+        if not match:
+            raise RuntimeError("Unable to read APK package and version")
+        return match.group(1), int(match.group(2)), match.group(3)
+    old_id, new_id = identity(old), identity(APK)
+    if new_id != ("com.sync30.kayro", 28, "0.1.27") or old_id[0] != new_id[0]:
+        raise RuntimeError("Unexpected package or version")
+    if live_tag != TAG and new_id[1] <= old_id[1]:
+        raise RuntimeError("VersionCode must increase")
+    print("Android package/version verified:", new_id)
     if signer(old) != signer(APK):
         raise RuntimeError("Signing mismatch: not publishing an incompatible update")
     print("Signing certificate matches public version",live_tag)
@@ -109,8 +122,8 @@ def main():
         raise RuntimeError("Existing incomplete release: inspect before retrying")
     release = json.loads(api(API + "/releases", json.dumps({
         "tag_name": TAG, "target_commitish": HEAD,
-        "name": "KAYRO 0.1.26 — Traces persistantes et collisions",
-        "body": "Empreintes, pattes, pneus et impacts persistants par partie et planète. Végétation couchée au passage, ondulations dans l’eau, caisses destructibles et débris physiques. Collisions entre personnages, habitants, ennemis et véhicules ; attaques bloquées par les murs. Dix sauvegardes et duel Wi-Fi conservés.",
+        "name": "KAYRO 0.1.27 — Néox autonome",
+        "body": "Néox explore librement autour de Kayro, observe, renifle, se repose, salue les habitants et inspecte les reliques sans les collecter. Il ouvre la marche, évite les obstacles, revient lorsque Kayro s’éloigne et interrompt ses activités pour le combat. Les dix sauvegardes, le duel Wi-Fi et les interactions physiques sont conservés.",
         "draft": True, "prerelease": False
     }).encode(), "POST"))
     upload = release["upload_url"].split("{")[0] + "?name=KAYRO.apk"
