@@ -7,6 +7,8 @@ var profile_path = PROFILE
 const MAX_LEVEL = 1000
 var level: int = 1
 var archive = {}
+# Retain the former level bonuses once, without stacking two progression curves.
+var legacy_rank: int = 0
 var xp: int = 0
 var credits: int = 0
 var cores: int = 0
@@ -39,7 +41,13 @@ func load_profile(previous_unlocked: int = 0) -> void:
 	# Previous orbital checkpoints have no equivalent on these new maps.
 	var saved_history = cfg.get_value("rpg","archive",{})
 	if saved_history is Dictionary: archive = saved_history
-	if int(cfg.get_value("rpg","version",1))<3:
+	var version = int(cfg.get_value("rpg","version",1))
+	legacy_rank = clampi(int(cfg.get_value("rpg","legacy_rank",0)),0,500)
+	if version==3 and archive.has("journeys") and not cfg.has_section_key("rpg","legacy_rank"):
+		# This save already went through 0.1.21. Apply the same minimum once.
+		legacy_rank = mini(level,500)
+	if version<3:
+		legacy_rank = clampi(int(cfg.get_value("rpg","level",0)),0,500)
 		archive={"journeys":journeys,"regions":regions}
 		regions={}
 		journeys={}
@@ -54,8 +62,8 @@ func load_profile(previous_unlocked: int = 0) -> void:
 
 func save_profile() -> bool:
 	var cfg = ConfigFile.new()
-	cfg.set_value("rpg","version",3)
-	for key in ["level","xp","credits","cores","kills","claimed","gear","journeys","artifacts","regions","archive"]:
+	cfg.set_value("rpg","version",4)
+	for key in ["level","xp","credits","cores","kills","claimed","gear","journeys","artifacts","regions","archive","legacy_rank"]:
 		cfg.set_value("rpg",key,get(key))
 	# Write a complete new file first; do not erase the existing save on failure.
 	var tmp = profile_path+".tmp"
@@ -108,17 +116,17 @@ func discover(key: String) -> bool:
 	return true
 
 func strength(base: int) -> int:
-	return base+bonus(0)*2+roundi(pow(float(mini(level,1000)*.20),.72)*.90)+int(gear.gantelet)*3+(3 if level>=10 else 0)+(5 if level>=100 else 0)
+	return base+bonus(0)*2+roundi(pow(maxf(mini(level,1000)*.20,mini(350,legacy_rank)),.72)*.90)+int(gear.gantelet)*3+(3 if level>=10 else 0)+(5 if level>=100 else 0)
 
 func damage_taken(raw: int) -> int:
-	var reduction = minf(.52,bonus(1)*.04+level*.00042+int(gear.armure)*.032)
+	var reduction = minf(.52,bonus(1)*.04+maxf(level*.00042,legacy_rank*.0015)+int(gear.armure)*.032)
 	return maxi(1,roundi(raw*(1.0-reduction)))
 
-func max_hp() -> int: return 100+bonus(2)*15+2*ceili((level-1)*.18)+int(gear.armure)*12
-func max_stamina() -> int: return 100+bonus(3)*10+mini(int(level*.2),160)+int(gear.reserve)*12
-func neox_hp() -> int: return 60+int(level*.25)+int(gear.neox)*12
+func max_hp() -> int: return 100+bonus(2)*15+2*maxi(legacy_rank,ceili((level-1)*.18))+int(gear.armure)*12
+func max_stamina() -> int: return 100+bonus(3)*10+maxi(mini(legacy_rank,100),mini(int(level*.2),160))+int(gear.reserve)*12
+func neox_hp() -> int: return 60+maxi(legacy_rank,int(level*.25))+int(gear.neox)*12
 func neox_damage(boss: bool) -> int:
-	return bonus(4)*3+(6 if boss else 9)+mini(30,int(level/31.0))+int(gear.neox)*2+(3 if level>=75 else 0)
+	return bonus(4)*3+(6 if boss else 9)+mini(30,maxi(int(legacy_rank/8.0),int(level/31.0)))+int(gear.neox)*2+(3 if level>=75 else 0)
 
 func cost(key: String) -> int:
 	return 16+int(gear.get(key,0))*12
@@ -141,7 +149,7 @@ func talent_summary() -> String:
 	if level>=50: list.append("50 · Régénération en combat")
 	if level>=75: list.append("75 · Défenseur Néox")
 	if level>=100: list.append("100 · Maîtrise du gantelet")
-	return "Prochain palier : niv. 10" if list.is_empty() else " • ".join(list)
+	return "Prochain palier au niveau 10" if list.is_empty() else " • ".join(list)
 
 const BONUSES = ["+2 force", "+4 % défense", "+15 PV", "+10 endurance", "+3 dégâts de Néox"]
 

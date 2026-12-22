@@ -38,13 +38,13 @@ func setup(g,v):
 			if p.y<-.3 or absf(z-v.span)<9: continue
 			if i%2==0 or v.c==1: people.append(p)
 			if i%3!=0 or v.c==1: wild.append(v.point(x-side*1.35,z+6))
-	var model = load("res://scripts/pioneer.gd") if ResourceLoader.exists("res://scripts/pioneer.gd") else null
+	var model = preload("res://scripts/pioneer.gd")
 	var count=5 if v.eco else 8
 	for index in range(count):
 		var body=Node3D.new()
 		v.root.add_child(body)
-		var artist=model.new() if model else null
-		if artist: artist.create(g,body,v.c,index)
+		var artist=model.new()
+		artist.create(g,body,v.c,index)
 		var citizen=spawn(body,index,true)
 		citizen.artist=artist
 	var animals=WILDLIFE[v.c]
@@ -55,6 +55,12 @@ func setup(g,v):
 		var skin=load(g.MODELS[key]).instantiate()
 		actor.add_child(skin)
 		g.normalize_visual(skin,SIZES[key])
+		# Imported animals can contain dozens of surfaces. Keep the high-detail
+		# meshes close to the camera and animate these same instances on approach.
+		for mesh in skin.find_children("*","MeshInstance3D",true,false):
+			mesh.visibility_range_end=35 if v.eco else 50
+			mesh.lod_bias=.38 if v.eco else .72
+			if SIZES[key]<1.0: mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var a=spawn(actor,i,false)
 		a.anim=g.find_anim(skin)
 		a.key=key
@@ -71,6 +77,7 @@ func setup(g,v):
 			suit.roughness=.24
 			var cover=g.mesh(actor,shell,Vector3.UP*SIZES[key]*.53,suit)
 			cover.scale=Vector3(1.05,.60,1.84)*SIZES[key]
+			cover.visibility_range_end=35 if v.eco else 50
 			cover.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	update(g,v,.016)
 

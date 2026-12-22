@@ -7,12 +7,13 @@ func _qa_android():
 	if not OS.has_feature("android"): return
 	await _qa_pause(1500)
 	expedition(0)
-	await _qa_pause(1400)
+	await _qa_pause(4700)
 	var t = Time.get_ticks_msec()
 	var frames = Engine.get_frames_drawn()
 	move_touch = Vector2(0,-.8)
 	await _qa_pause(4300)
 	move_touch=Vector2.ZERO
+	player.velocity=Vector3.ZERO
 	print("KAYRO_METRICS fps=",1000.0*(Engine.get_frames_drawn()-frames)/maxi(1,Time.get_ticks_msec()-t)," position=",player.position," floor=",player.is_on_floor()," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	player.position=logbook.hub+Vector3(0,.15,2)
 	player.velocity=Vector3.ZERO
@@ -40,7 +41,9 @@ func _qa_android():
 	await _qa_pause(5000)
 	cycle_view()
 	print("CAMERA_DIST ",camera.global_position.distance_to(player.global_position))
-	if camera.global_position.distance_to(player.global_position)<7.0: return
+	if camera.global_position.distance_to(player.global_position)<7.0:
+		print("QA_STOP camera")
+		return
 	print("KAYRO_ANDROID_VIEWS")
 	await _qa_pause(5300)
 	rpg=RPG.new()
@@ -51,7 +54,7 @@ func _qa_android():
 		pitch=-.035
 		update_camera(1)
 		refresh_view()
-		await _qa_pause(4400)
+		await _qa_pause(5100)
 		var folk=0
 		var animals=0
 		for a in valley.population.actors:
@@ -59,9 +62,11 @@ func _qa_android():
 			if a.human and a.artist: folk+=1
 			elif not a.human: animals+=1
 		print("SURFACE ",id," PNJ=",folk," FAUNE=",animals," CIBLE=",logbook.navigator.order," METRES=",logbook.navigator.metres," UI=",view_button.get_global_rect().end.y)
-		if folk<2 or animals<2 or logbook.navigator.order=="" or logbook.navigator.metres>20: return
+		if folk<2 or animals<2 or logbook.navigator.order=="" or logbook.navigator.metres>20:
+			print("QA_STOP presence")
+			return
 		ui.visible=false
-		await _qa_pause(4000)
+		await _qa_pause(3600)
 		print("PLANET_VIEW ",id)
 	rpg.journeys["9"]={"index":5}
 	expedition(9)
@@ -73,4 +78,6 @@ func _qa_android():
 	update_camera(1)
 	invuln=30.
 	await _qa_pause(5100)
+	print("QA_FIGHT ",player.position," ",wave," ",mobs.size())
 	if wave==1 and not mobs.is_empty(): print("BASIN_OK")
+	else: print("QA_STOP combat")

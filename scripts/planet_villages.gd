@@ -6,16 +6,16 @@ const CLADDING = ["cda47e","d1b288","cbc5b7","e9cb8b","9b7357","ccd6e3","806655"
 const STRIPE = ["ab4627","64442a","916338","c78b32","a9652d","487794","9c3520","716452","a3683d","53697e"]
 const FRAMES = ["544a42","41302a","5d5e59","785b37","4c443c","455059","302e2d","615e5d","404855","39444e"]
 const VILLAGES = [
-	["house","farm","module","module","dome","house"],
-	["house","house","farm","house","farm","house"],
-	["module","module","dome","dome","farm","module"],
-	["module","farm","house","house","module","dome"],
-	["house","module","farm","module","dome","house"],
-	["dome","dome","module","farm","module","dome"],
-	["module","house","module","module","farm","house"],
-	["dome","farm","dome","module","dome","dome"],
-	["farm","module","house","module","module","house"],
-	["dome","module","farm","dome","house","dome"]
+	["ledge","farm","module","derrick","dome","house"],
+	["grove","house","farm","house","grove","house"],
+	["panels","panels","dome","dome","farm","panels"],
+	["derrick","farm","house","house","module","dome"],
+	["crane","module","farm","crane","dome","house"],
+	["ice","dome","module","farm","ice","dome"],
+	["sulfur","house","module","derrick","sulfur","farm"],
+	["dome","farm","dome","panels","dome","panels"],
+	["farm","module","ice","derrick","module","house"],
+	["ice","ice","farm","ice","house","dome"]
 ]
 var kit
 var v
@@ -109,7 +109,7 @@ func village(p):
 		for i in range(-1,2):
 			var index = i+1+(3 if s>0 else 0)
 			var pos = p+Vector3(s*(10.55+.48*absf(i)),0,8.6*i)
-			building(pos,s,VILLAGES[c][index],true)
+			plot(pos,s,VILLAGES[c][index])
 		if garden:
 			for z in [-4.3,4.3]:
 				var tree = p+Vector3(7.5*s,0,z)
@@ -367,3 +367,48 @@ func solar(p,s):
 		var panel = p+Vector3(0,1.78,j*1.17)
 		box(panel,Vector3(4.67,.14,1.14),"trim",Vector3(0,0,s*.32))
 		box(panel+Vector3.UP*.099,Vector3(4.55,.09,1.05),"window",Vector3(0,0,s*.32))
+
+# Local industry and terrain occupy different plots in each landing zone.
+func plot(p,s,kind):
+	match kind:
+		"grove":
+			for i in range(7):
+				var t=p+Vector3(s*(i%3-1)*1.95,0,(i/3-1)*2.34)
+				pine(t,6.1+2.7*sin(i*3.9))
+				kit.solid(t+Vector3.UP*2,Vector3(.32,4,.32))
+			field(p-Vector3.RIGHT*s*2.7,1.04)
+		"ledge","ice","sulfur":
+			for i in range(7):
+				var foot=p+Vector3(s*(i%3-1)*1.78,0,(i/3-1)*1.82)
+				var h=5.1+3.46*cos(i*4.76+c)
+				if kind=="ice":
+					kit.chunk("spire",foot+Vector3.UP*h*.41,Vector3(2.16,h,2.52),Vector3(-.14,i,.25*s))
+				else:
+					for k in range(4):
+						var r=3.7-k*.34
+						var mass=Vector3(r,h*.52,r)
+						kit.chunk("crag",foot+Vector3.UP*h*k*.145,mass,Vector3(.06,i*2,.03*k))
+				kit.solid(foot+Vector3.UP*h*.24,Vector3(1.8,h*.51,1.81))
+			if kind=="sulfur":
+				for i in range(3):
+					box(p+Vector3(-s*3.08,.12,i-1),Vector3(.34,.26,.81),"lit")
+		"panels":
+			solar(p,s)
+		"crane","derrick":
+			for i in [-1,1]:
+				var foot=p+Vector3(0,0,1.2*i)
+				beam(foot,foot+Vector3.UP*7,.39,"rust")
+				kit.solid(foot+Vector3.UP*3.5,Vector3(.47,7,.47))
+				for k in range(3):
+					beam(foot+Vector3.UP*(k*2),foot+Vector3(0,2+k*2,-2.4*i),.145)
+			var peak=p+Vector3.UP*7
+			box(peak,Vector3(2.7,.32,3.8),"trim")
+			box(peak+Vector3.UP*.65,Vector3(1.9,1.22,2.92),"rust")
+			box(peak+Vector3.UP*.81,Vector3(2.03,.42,3.04),"window")
+			var boom=peak+Vector3(-s*5.7,1.42,0) if kind=="crane" else peak+Vector3(.6,5.51,0)
+			beam(peak+Vector3.UP,boom,.39,"rust")
+			beam(peak-Vector3.UP*2,boom,.17)
+			beam(boom,boom-Vector3.UP*3.3,.05)
+			box(boom-Vector3.UP*3.45,Vector3(.48,.4,.48),"lit")
+		_:
+			building(p,s,kind,true)

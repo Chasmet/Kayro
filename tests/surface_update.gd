@@ -28,9 +28,19 @@ func run_test():
 	assert(migrated.archive==archive and migrated.regions.is_empty() and migrated.journeys.is_empty())
 	for key in ["credits","cores","kills","gear","artifacts","claimed"]:
 		assert(migrated.get(key)==data[key])
+	assert(migrated.legacy_rank==120)
+	assert(migrated.max_hp()>=340+3*12 and migrated.neox_hp()>=180+2*12)
+	assert(migrated.max_stamina()>=200+12)
 	assert(migrated.save_profile())
 	var disk=ConfigFile.new()
-	assert(disk.load(TEST_SAVE)==OK and disk.get_value("rpg","version")==3)
+	assert(disk.load(TEST_SAVE)==OK and disk.get_value("rpg","version")==4)
+	# Also cover an existing 0.1.21 profile with a converted archive.
+	disk.set_value("rpg","version",3)
+	disk.erase_section_key("rpg","legacy_rank")
+	assert(disk.save(TEST_SAVE)==OK)
+	var interim=read_save()
+	assert(interim.legacy_rank==123 and interim.max_hp()>=migrated.max_hp())
+	assert(interim.save_profile())
 	var g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	await process_frame

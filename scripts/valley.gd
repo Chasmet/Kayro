@@ -143,7 +143,7 @@ func crossroads(x: float,z: float) -> float:
 	for hub in sites:
 		if absf(z-hub.z)>23: continue
 		var reach = 14.0 if hub.x==0 else absf(hub.x)+1
-		var dx = maxf(0,absf(x)-reach) if hub.x==0 else absf(x-clampf(x,minf(0,hub.x),maxf(0,hub.x)))
+		var dx = maxf(0,absf(x)-reach) if hub.x==0 else absf(x-clampf(x,minf(-32,hub.x),maxf(32,hub.x)))
 		d = minf(d,absf(z-hub.z)+dx)
 	for i in range(3):
 		var mid = length*(.26+.23*i)

@@ -35,6 +35,13 @@ jobs:
           grep -q KAYRO_CAMERA_CLEARANCE_OK /tmp/clearance.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/clearance.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/story.log /tmp/ai.log
+      - name: Verify that the arrow leads to each settlement and the arena gate
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 900 godot --headless --fixed-fps 60 --script tests/compass.gd 2>&1 | tee /tmp/compass.log
+          test "$(grep -c COMPASS /tmp/compass.log)" -eq 50
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/compass.log
       - name: Verify expeditions
         shell: bash
         run: |

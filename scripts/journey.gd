@@ -24,6 +24,7 @@ var hub: Vector3
 var npc
 var npc_anim
 var markers = []
+var signs = []
 var signal_order
 var group
 var seal
@@ -123,6 +124,7 @@ func signpost(parent,words,offset,color):
 	sign.modulate = color
 	sign.text = words
 	sign.visibility_range_end = 24
+	signs.append(sign)
 	return sign
 
 func restore_site(id):
@@ -413,6 +415,35 @@ func aim(destination,caption,order,hostile=false,ready_here=false):
 	navigator.aim(g,target,caption,order,hostile,ready_here)
 	guide = "%s   ·   %d m" % [order,navigator.metres]
 
+# The journal marks the destination. On long journeys the compass steers
+# through the mouth of a cave and along a cleared trail before the last turn.
+func follow_path(destination,caption,order):
+	var p=g.player.position
+	var v=g.valley
+	var dz=destination.z-p.z
+	if absf(dz)<2.1 or (absf(dz)<23 and absf(p.x-destination.x)<5.4):
+		aim(destination,caption,order)
+		return
+	var route=1 if absf(p.x-v.path_x(p.z,1))<absf(p.x-v.path_x(p.z,-1)) else -1
+	if v.distance_path(p.x,p.z)>4.8:
+		for site in v.sites:
+			if site.x==0 or absf(p.z-site.z)>7.8 or p.x*site.x<0: continue
+			var x=v.path_x(site.z,route)
+			aim(destination,caption,order)
+			var turn=Vector3(x-p.x,0,site.z-p.z).rotated(Vector3.UP,-g.orbit)
+			navigator.heading=atan2(turn.x,-turn.z)
+			return
+	var next_z=p.z+signf(dz)*minf(6.7,absf(dz))
+	var trail=v.path_x(next_z,route)
+	if absf(next_z-destination.z)<.01 and absf(trail-p.x)<3 and absf(dz)<3.1:
+		aim(destination,caption,order)
+		return
+	aim(destination,caption,order)
+	# Keep the marker and distance on the actual character, aim the arrow
+	# separately so a winding descent never points into the nearby cliff.
+	var delta=Vector3(trail-p.x,0,next_z-p.z).rotated(Vector3.UP,-g.orbit)
+	navigator.heading=atan2(delta.x,-delta.z)
+
 func navigate_arena():
 	var p = g.player.position
 	var name = ("le " if g.chapter==0 else "")+g.CHAPTERS[g.chapter][4]
@@ -432,12 +463,12 @@ func navigate_arena():
 			aim(foe.body.position,"Arène %d sur 3" % g.wave,"Élimine les adversaires  ·  %d" % g.mobs.size(),true)
 		return
 	if p.z>6:
-		aim(Vector3(0,0,4),"Cinq missions accomplies","Franchis la porte des arènes" if g.car_mode=="" else "Rejoins la porte et descends")
+		follow_path(Vector3(0,0,4),"Cinq missions accomplies","Franchis la porte des arènes" if g.car_mode=="" else "Rejoins la porte et descends")
 		return
 	var next = mini(8,g.wave*2+2)
 	var across = g.platforms[next-1]
 	if p.z>across.z+2.7:
-		aim(across,"Vers "+name if next==8 else "Vers l’arène %d" % (g.wave+1),"Saute vers la plateforme")
+		aim(across,"Vers "+name if next==8 else "Vers l’arène %d" % (g.wave+1),"Suis le sentier")
 	elif g.wave>=1 and g.wave<=3 and g.realm.pickups[g.wave-1].visible and p.z>=across.z-1:
 		aim(across,"Anneau %d sur 3" % g.wave,"Traverse l’anneau lumineux")
 	else:
@@ -445,6 +476,17 @@ func navigate_arena():
 
 func refresh_navigation():
 	next_ui = .065
+	# Cap the angular size in every camera. A name near the lens used to
+	# hide both the quest giver and the hands of the player.
+	for i in range(signs.size()-1,-1,-1):
+		var sign=signs[i]
+		if not is_instance_valid(sign):
+			signs.remove_at(i)
+			continue
+		var distance=g.camera.global_position.distance_to(sign.global_position)
+		sign.visible=distance>1.45
+		sign.pixel_size=clampf(distance*.00050,.00075,.008)
+
 	if index>=5:
 		action.hide()
 		navigate_arena()
@@ -462,7 +504,8 @@ func refresh_navigation():
 		if action.visible:
 			action.text = "Dialoguer  ·  "+q.npc
 			order = "Touche « Dialoguer »"
-		aim(hub,title,order,false,action.visible)
+		if dist>20: follow_path(hub,title,order)
+		else: aim(hub,title,order,false,action.visible)
 		return
 	var order = BOOK.TASKS[g.chapter][index]
 	if markers.is_empty():
@@ -567,7 +610,7 @@ func show_page(mode):
 			elif i<index:
 				paragraph(col,entry.npc+" — "+entry.done,21)
 		if index==5:
-			paragraph(col,"Arènes ouvertes   ·   "+g.CHAPTERS[g.chapter][4]+"   ·   Niveau "+str((g.chapter+1)*10),23,MINT)
+			paragraph(col,"Arènes ouvertes   ·   "+g.CHAPTERS[g.chapter][4]+"   ·   Niveau "+str(g.rpg.enemy_stats(g.chapter,4,0,true).level),23,MINT)
 			if g.rpg.journey(g.chapter).ending: paragraph(col,story.ending,22)
 		paragraph(col,"Caches secrètes   ·   %d/3" % g.valley.found,21,GOLD)
 	else:
