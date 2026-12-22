@@ -7,6 +7,20 @@ permissions:
   contents: read
   actions: read
 jobs:
+  obsolete:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Stop the superseded build before publishing the touch fix
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const params = {...context.repo,run_id:51041576434}
+            const {data} = await github.rest.actions.getWorkflowRun(params)
+            if (data.head_sha === 'a8b78cbdc1bb51d866b48116a453fcc970bf4f1b' && data.status === 'in_progress') {
+              await github.rest.actions.cancelWorkflowRun(params)
+            }
   apk:
     runs-on: ubuntu-latest
     container: barichello/godot-ci:4.3

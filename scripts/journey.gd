@@ -65,7 +65,37 @@ func setup(game):
 		g.car.position = place+Vector3(3.2,.14,0)
 		g.car_spawn = g.car.position
 	rebuild()
+	restore_route()
 	g.notify(story.title+"   ·   "+("Journal mis à jour" if index else "Rejoins le village"),4)
+
+# Track relic IDs rather than their collection order. A lost fight restarts its wave.
+func save_route():
+	var masks = [0,0]
+	for k in range(3):
+		if not g.valley.caches[k].visible: masks[0] |= 1<<k
+		if not g.realm.pickups[k].visible: masks[1] |= 1<<k
+	g.rpg.regions[str(g.chapter)] = {"caches":masks[0],"rings":masks[1],"cleared":3-g.arena_gates.size()}
+	if not g.rpg.save_profile(): g.notify("Sauvegarde du parcours indisponible",3)
+
+func restore_route():
+	var route = g.rpg.regions.get(str(g.chapter),{})
+	if not route is Dictionary: return
+	for k in range(3):
+		if int(route.get("caches",0)) & (1<<k):
+			g.valley.caches[k].hide()
+			g.valley.found+=1
+		if int(route.get("rings",0)) & (1<<k):
+			g.realm.pickups[k].hide()
+			g.realm.collected+=1
+	var cleared = clampi(int(route.get("cleared",0)),0,3)
+	if index<5 or cleared==0: return
+	for number in range(1,cleared+1):
+		g.arena_gates[number].queue_free()
+		g.arena_gates.erase(number)
+	g.wave=cleared
+	g.checkpoint=Vector3(0,.3,[-30,-60,-94][cleared-1])
+	g.player.position=g.checkpoint
+	g.valley.stage=2
 
 func current():
 	return story.quests[index]
@@ -327,15 +357,20 @@ func tick(dt):
 	if npc_anim: npc_anim.active = dist<42
 	target = hub
 	var label = SITES[index]+" • "+q.npc
-	action.hide()
+	var prompt = false
 	var walking = g.car_mode==""
 	if not started:
 		if hub.x!=0 and absf(p.z-hub.z)>9 and absf(p.x-hub.x)>11:
 			target = g.valley.point(g.valley.path_x(hub.z,signf(hub.x)),hub.z)
 			label = "Vers "+SITES[index]+" • bifurcation"
+		if index>0:
+			var prior=g.valley.site(index-1)
+			if absf(prior.x)>20 and absf(p.z-prior.z)<9 and absf(p.x-prior.x)<13:
+				target=g.valley.point(g.valley.path_x(prior.z,signf(prior.x)),prior.z)
+				label="Rejoins la piste"
 		if walking and dist<3.2:
 			action.text = "Dialoguer  ·  "+q.npc
-			action.show()
+			prompt = true
 		elif dist<5 and not walking: label = "Descendre du véhicule"
 	elif markers.is_empty():
 		for m in g.mobs:
@@ -352,7 +387,8 @@ func tick(dt):
 		if walking and markers[near_item].global_position.distance_to(p)<=2.35:
 			action.text=VERBS[q.kind]
 			if q.kind=="signal": action.text+=" · "+str(near_item+1)
-			action.show()
+			prompt = true
+	action.visible = prompt
 	if not walking and dist<7: label="Descendre du véhicule"
 	var diff = (target-p).rotated(Vector3.UP,-g.orbit)
 	var bearing = roundi(atan2(diff.x,-diff.z)*4/PI)

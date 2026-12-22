@@ -461,6 +461,7 @@ func tick(g,dt):
 			hoop.visible = false
 			found += 1
 			g.hp = mini(g.rpg.max_hp(),g.hp+25)
+			if g.logbook: g.logbook.save_route()
 			g.award_discovery("relique-%d" % found)
 			g.score.play(5,12)
 			g.notify("Relique %d/3 · +2 dégâts permanents ce niveau" % found,3)
@@ -468,7 +469,7 @@ func tick(g,dt):
 		stage = 1
 		g.checkpoint = pos+Vector3.UP*.3
 		g.notify("Point de contrôle · Rejoins les arches",2)
-	if pos.z<6 and stage<2:
+	if pos.z<6 and stage<2 and (not g.logbook or g.logbook.index==5):
 		stage = 2
 		g.checkpoint = Vector3(0,.35,3)
 		g.notify(g.Realm.GOALS[c]+" · Traverse les anneaux",3)

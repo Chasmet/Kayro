@@ -193,6 +193,7 @@ func clear_game():
 	if is_instance_valid(world):
 		remove_child(world)
 		world.queue_free()
+		world = null
 	if is_instance_valid(ui):
 		remove_child(ui)
 		ui.queue_free()
@@ -1053,6 +1054,7 @@ func update_encounters(delta):
 		var barrier: Node3D = arena_gates[wave]
 		arena_gates.erase(wave)
 		barrier.queue_free()
+		if logbook: logbook.save_route()
 		notify("VAGUE %d TERMINÉE — NIV %d · PASSAGE OUVERT" % [wave,rpg.level],2.5)
 	refresh_combat_hud()
 
@@ -1260,6 +1262,7 @@ func finish_chapter():
 	cfg.save(SAVE)
 	if logbook:
 		rpg.journeys[str(chapter)] = {"index":5,"ending":true}
+		rpg.regions.erase(str(chapter))
 		controls.set_process_input(false)
 		logbook.action.hide()
 	rpg.save_profile()

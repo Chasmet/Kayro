@@ -107,6 +107,20 @@ func run_test():
 		g.player.position=Vector3(0,.1,-30)
 		g.update_encounters(.01)
 		assert(g.wave==1 and g.mobs.size()==4)
+		if chapter==0:
+			g.valley.caches[2].hide()
+			g.realm.pickups[0].hide()
+			for mob in g.mobs: mob.hp=0
+			g.update_encounters(.01)
+			var loaded=RPG.new()
+			loaded.profile_path=file
+			loaded.load_profile()
+			g.rpg=loaded
+			g.expedition(chapter)
+			g.set_physics_process(false)
+			assert(g.wave==1 and not g.arena_gates.has(1) and g.player.position.z==-30)
+			assert(g.valley.found==1 and not g.valley.caches[2].visible)
+			assert(g.realm.collected==1 and not g.realm.pickups[0].visible)
 		g.clear_game()
 		await process_frame
 	var save = RPG.new()
