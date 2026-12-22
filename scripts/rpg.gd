@@ -4,7 +4,9 @@ const PROFILE = "user://kayro_rpg.cfg"
 const GEARS = ["gantelet", "armure", "reserve", "neox"]
 const LABELS = ["Gantelet", "Armure", "Réserve d’endurance", "Module de Néox"]
 var profile_path = PROFILE
-var level: int = 0
+const MAX_LEVEL = 1000
+var level: int = 1
+var archive = {}
 var xp: int = 0
 var credits: int = 0
 var cores: int = 0
@@ -19,11 +21,12 @@ var last_save_ok = true
 func load_profile(previous_unlocked: int = 0) -> void:
 	var cfg = ConfigFile.new()
 	if cfg.load(profile_path) != OK:
-		# A fresh game starts exactly at zero. Legacy saves keep the earned chapters.
-		level = clampi(previous_unlocked*10,0,90)
+		# A fresh game starts at level one. Legacy saves keep the earned chapters.
+		level = clampi(previous_unlocked*100+1,1,901)
 		return
-	level = clampi(int(cfg.get_value("rpg","level",0)),0,999999)
-	xp = clampi(int(cfg.get_value("rpg","xp",0)),0,xp_goal()-1)
+	level = clampi(int(cfg.get_value("rpg","level",1)),1,MAX_LEVEL)
+	xp = 0
+	grant_xp(clampi(int(cfg.get_value("rpg","xp",0)),0,900))
 	credits = maxi(0,int(cfg.get_value("rpg","credits",0)))
 	cores = maxi(0,int(cfg.get_value("rpg","cores",0)))
 	kills = maxi(0,int(cfg.get_value("rpg","kills",0)))
@@ -33,6 +36,13 @@ func load_profile(previous_unlocked: int = 0) -> void:
 	if map_state is Dictionary: regions=map_state
 	var chapters = cfg.get_value("rpg","journeys",{})
 	if chapters is Dictionary: journeys = chapters
+	# Previous orbital checkpoints have no equivalent on these new maps.
+	var saved_history = cfg.get_value("rpg","archive",{})
+	if saved_history is Dictionary: archive = saved_history
+	if int(cfg.get_value("rpg","version",1))<3:
+		archive={"journeys":journeys,"regions":regions}
+		regions={}
+		journeys={}
 	var items = cfg.get_value("rpg","artifacts",[])
 	if items is Array:
 		for id in items:
@@ -44,8 +54,8 @@ func load_profile(previous_unlocked: int = 0) -> void:
 
 func save_profile() -> bool:
 	var cfg = ConfigFile.new()
-	cfg.set_value("rpg","version",2)
-	for key in ["level","xp","credits","cores","kills","claimed","gear","journeys","artifacts","regions"]:
+	cfg.set_value("rpg","version",3)
+	for key in ["level","xp","credits","cores","kills","claimed","gear","journeys","artifacts","regions","archive"]:
 		cfg.set_value("rpg",key,get(key))
 	# Write a complete new file first; do not erase the existing save on failure.
 	var tmp = profile_path+".tmp"
@@ -56,33 +66,35 @@ func save_profile() -> bool:
 	return last_save_ok
 
 func xp_goal() -> int:
-	return 100 + mini(level,400)*2
+	return 100
 
 func grant_xp(amount: int) -> void:
 	xp += maxi(0,amount)
-	while xp >= xp_goal() and level < 999999:
+	while xp >= xp_goal() and level < MAX_LEVEL:
 		xp -= xp_goal()
 		level += 1
-	xp = mini(xp,xp_goal()-1)
+	xp = mini(xp,xp_goal()-1) if level<MAX_LEVEL else 0
 
 func enemy_stats(chapter: int, wave: int, slot: int, boss: bool) -> Dictionary:
-	var rank: int = (chapter+1)*10 if boss else chapter*10+mini(9,([0,0,4,7][clampi(wave,0,3)]+slot))
+	var offset = [1,1,36,67][clampi(wave,0,3)]+slot*4
+	var rank = (chapter+1)*100 if boss else chapter*100+mini(99,offset)
+	var tier = int(rank/10.0)
 	var elite: bool = not boss and wave == 3 and slot%4 == 3
-	var health: int = 180+maxi(0,rank-10)*3 if boss else 35+roundi(rank*1.10)+(20 if elite else 0)
+	var health: int = 180+maxi(0,tier-10)*3 if boss else 35+roundi(tier*1.10)+(20 if elite else 0)
 	return {"level":rank,"elite":elite,"max_hp":health,
-		"damage":18+roundi(maxi(0,rank-10)*.22) if boss else 6+roundi(rank*.14)+(3 if elite else 0),
-		"speed":2.5+minf(1.0,rank*.01) if boss else 2.8+minf(1.45,rank*.018),
-		"detect":9.0+minf(6.0,rank*.06),"slot":slot}
+		"damage":18+roundi(maxi(0,tier-10)*.22) if boss else 6+roundi(tier*.14)+(3 if elite else 0),
+		"speed":2.5+minf(1.0,tier*.01) if boss else 2.8+minf(1.45,tier*.018),
+		"detect":9.0+minf(6.0,tier*.06),"slot":slot}
 
 func award_kill(rank: int, elite: bool, boss: bool) -> Dictionary:
 	# Every defeated enemy guarantees a level. Bosses / elites give bonus resources.
-	level = mini(999999,level+1)
+	level = mini(MAX_LEVEL,level+1)
 	kills += 1
-	var loot = 5+int(rank/10.0)+ (24 if boss else (9 if elite else 0))
+	var loot = 5+int(rank/100.0)+ (24 if boss else (9 if elite else 0))
 	var rare = boss or elite or kills%5 == 0
 	credits += int(loot)
 	if rare: cores += 1
-	grant_xp(10+int(rank/5.0)+(35 if boss else (12 if elite else 0)))
+	grant_xp(10+mini(190,rank*3)+(70 if boss else (35 if elite else 0)))
 	save_profile()
 	return {"credits":int(loot),"core":rare}
 
@@ -96,17 +108,17 @@ func discover(key: String) -> bool:
 	return true
 
 func strength(base: int) -> int:
-	return base+bonus(0)*2+roundi(pow(float(mini(level,350)),.72)*.90)+int(gear.gantelet)*3+(3 if level>=10 else 0)+(5 if level>=100 else 0)
+	return base+bonus(0)*2+roundi(pow(float(mini(level,1000)*.20),.72)*.90)+int(gear.gantelet)*3+(3 if level>=10 else 0)+(5 if level>=100 else 0)
 
 func damage_taken(raw: int) -> int:
-	var reduction = minf(.52,bonus(1)*.04+level*.0015+int(gear.armure)*.032)
+	var reduction = minf(.52,bonus(1)*.04+level*.00042+int(gear.armure)*.032)
 	return maxi(1,roundi(raw*(1.0-reduction)))
 
-func max_hp() -> int: return 100+bonus(2)*15+mini(level,500)*2+int(gear.armure)*12
-func max_stamina() -> int: return 100+bonus(3)*10+mini(level,100)+int(gear.reserve)*12
-func neox_hp() -> int: return 60+mini(level,500)+int(gear.neox)*12
+func max_hp() -> int: return 100+bonus(2)*15+2*ceili((level-1)*.18)+int(gear.armure)*12
+func max_stamina() -> int: return 100+bonus(3)*10+mini(int(level*.2),160)+int(gear.reserve)*12
+func neox_hp() -> int: return 60+int(level*.25)+int(gear.neox)*12
 func neox_damage(boss: bool) -> int:
-	return bonus(4)*3+(6 if boss else 9)+mini(30,int(level/8.0))+int(gear.neox)*2+(3 if level>=75 else 0)
+	return bonus(4)*3+(6 if boss else 9)+mini(30,int(level/31.0))+int(gear.neox)*2+(3 if level>=75 else 0)
 
 func cost(key: String) -> int:
 	return 16+int(gear.get(key,0))*12
@@ -148,11 +160,15 @@ func journey(c: int) -> Dictionary:
 		"mask":clampi(int(record.get("mask",0)),0,7), "ending":bool(record.get("ending",false))}
 
 func quest_xp(c: int, index: int) -> int:
-	return 55 + c*12 + index*10
+	return 375+c*10+index*50
 
 func reward_quest(c: int,index: int) -> bool:
-	var key = "chronicle/%d/%d" % [c,index]
-	if claimed.has(key) or journey(c).index!=index or index<0 or index>4: return false
+	var key = "sols/%d/%d" % [c,index]
+	if journey(c).index!=index or index<0 or index>4: return false
+	if claimed.has(key):
+		journeys[str(c)] = {"index":index+1}
+		save_profile()
+		return false
 	claimed.append(key)
 	grant_xp(quest_xp(c,index))
 	credits += 12+index*3
@@ -162,3 +178,8 @@ func reward_quest(c: int,index: int) -> bool:
 	journeys[str(c)] = {"index":index+1}
 	save_profile()
 	return true
+
+func repeat(c: int):
+	journeys.erase(str(c))
+	regions.erase(str(c))
+	save_profile()

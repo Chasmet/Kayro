@@ -5,7 +5,7 @@ extends RefCounted
 const STORIES = [
 	{
 		"title": "Le courrier de minuit",
-		"intro": "À minuit, toutes les horloges de Noxara sautent une minute. Néox gratte sous une épave au rythme de trois petits coups.",
+		"intro": "À minuit, toutes les horloges du canyon de Mars sautent une minute. Néox gratte sous une épave au rythme de trois petits coups.",
 		"ending": "Le Colosse de fer s’écroule. Dans le premier fragment, une enfant chuchote « Maman, je vois des arbres dans le ciel. »",
 		"gear": "Brassard de la poste orbitale",
 		"quests": [
@@ -16,10 +16,10 @@ const STORIES = [
 				"done": "L’Aurore ! Ce paquebot a disparu il y a dix-neuf ans. Son courrier est encore tiède."
 			},
 			{
-				"name": "Les pins de cuivre", "npc": "Oren", "kind": "explore", "item": "Entaille",
-				"line": "Deux pins ont gardé la trace de la chute. Regarde de quel côté l’écorce a brûlé.",
+				"name": "Les mâts de cuivre", "npc": "Oren", "kind": "explore", "item": "Entaille",
+				"line": "Deux mâts ont gardé la trace de la chute. Regarde de quel côté le cuivre a brûlé.",
 				"reply": "Côté sol ? Le sac serait tombé vers le ciel ?",
-				"done": "Les deux traces partent de la grotte. Quelqu’un essaie de nous écrire de là-dessous."
+				"done": "Les deux traces partent du ravin. Quelqu’un essaie de nous écrire de là-dessous."
 			},
 			{
 				"name": "À travers la tôle", "npc": "Jal", "kind": "rescue", "item": "Verrou",
@@ -31,7 +31,7 @@ const STORIES = [
 				"name": "Défense d’émettre", "npc": "Sila", "kind": "guard", "item": "Assaillant",
 				"line": "Je branche ton gantelet sur le vieux poste. Couvre-moi, trois silhouettes dévalent la pente.",
 				"reply": "Continue à émettre. Néox et moi, on tient l’entrée.",
-				"done": "Le poste a reçu une adresse. Une cabine de l’Aurore nous écoute depuis Sylvaris."
+				"done": "Le poste a reçu une adresse. Une cabine de l’Aurore nous écoute depuis la Terre."
 			},
 			{
 				"name": "Un coup pour oui", "npc": "Oren", "kind": "signal", "item": "Émetteur",
@@ -43,8 +43,8 @@ const STORIES = [
 	},
 	{
 		"title": "La forêt qui écoute",
-		"intro": "À Sylvaris, les arbres puisent leur eau dans les nuages. Depuis que l’enfant a parlé, les racines répètent les mêmes douze secondes.",
-		"ending": "Thornyx desserre ses griffes. La sève du deuxième fragment dessine le plan d’un temple de Kharzon et une signature maladroite, Iria.",
+		"intro": "Dans les Alpes, sur Terre, un pont suspendu relie les sapins. Depuis que l’enfant a parlé, les racines répètent les mêmes douze secondes.",
+		"ending": "Thornyx desserre ses griffes. La sève du deuxième fragment dessine le plan d’un temple de Mercure et une signature maladroite, Iria.",
 		"gear": "Semelles de sève",
 		"quests": [
 			{
@@ -81,19 +81,19 @@ const STORIES = [
 	},
 	{
 		"title": "La dette des horloges",
-		"intro": "À Kharzon, le temple dessiné par les enfants flotte au-dessus d’une mer de sable. Son ombre avance à rebours.",
-		"ending": "Le rayon de Neonix s’éteint. Sur le troisième fragment défile un reçu de Néopolis pour dix-neuf années de minutes volées.",
+		"intro": "Sur Mercure, le temple dessiné par les enfants flotte au-dessus d’une plaine de cratères. Son ombre avance à rebours.",
+		"ending": "Le rayon de Neonix s’éteint. Sur le troisième fragment défile un reçu de Vénus pour dix-neuf années de minutes volées.",
 		"gear": "Visière des cadraniers",
 		"quests": [
 			{
 				"name": "Le marché sans midi", "npc": "Daro", "kind": "explore", "item": "Cadran",
 				"line": "Mon pain brûle avant de lever. Compare les deux cadrans de la place, tu comprendras.",
 				"reply": "L’un mesure le soleil. Que compte l’autre ?",
-				"done": "Les minutes disparues. À chaque tour, une dent du grand mécanisme sous la forêt se brise."
+				"done": "Les minutes disparues. À chaque tour, une dent du grand mécanisme sous les sondes se brise."
 			},
 			{
 				"name": "Dents de soleil", "npc": "Esra", "kind": "collect", "item": "Dent dorée",
-				"line": "Trois dents d’or sont tombées dans les palmes. J’en ai besoin pour arrêter la roue.",
+				"line": "Trois dents d’or sont tombées dans la poussière. J’en ai besoin pour arrêter la roue.",
 				"reply": "Néox a déjà flairé la graisse.",
 				"done": "La roue est calée. Tu peux descendre sous le temple sans te faire broyer."
 			},
@@ -119,7 +119,7 @@ const STORIES = [
 	},
 	{
 		"title": "L’adresse interdite",
-		"intro": "À Néopolis, la tour des archives vend les minutes prélevées sur les autres mondes. Une seule cabine reçoit toute la livraison.",
+		"intro": "Sur Vénus, la tour des archives vend les minutes prélevées sur les autres mondes. Une seule cabine reçoit toute la livraison.",
 		"ending": "Fenryx lâche le quatrième fragment. L’ordre de transfert porte la voix de Varkhan, commandant de l’Aurore et père d’Iria.",
 		"gear": "Gants à fibre ionique",
 		"quests": [
@@ -127,11 +127,11 @@ const STORIES = [
 				"name": "Station fantôme", "npc": "Mika", "kind": "signal", "item": "Relais",
 				"line": "Le reçu indique un quai démoli. Rejoue l’ancienne séquence sur les trois relais du quartier.",
 				"reply": "Voyons si le réseau se souvient du dernier départ.",
-				"done": "Le quai vient de répondre ! Un train de données file encore sous le parc."
+				"done": "Le quai vient de répondre ! Un train de données file encore sous la ville."
 			},
 			{
-				"name": "Sous les platanes", "npc": "Sol", "kind": "escort", "item": "Borne du parc",
-				"line": "Mon viseur est grillé. Guide-moi aux deux prises cachées sous les arbres, je dériverai la ligne.",
+				"name": "Sous les passerelles", "npc": "Sol", "kind": "escort", "item": "Prise de relais",
+				"line": "Mon viseur est grillé. Guide-moi aux deux prises cachées sous les passerelles, je dériverai la ligne.",
 				"reply": "J’avance doucement. Préviens-moi si le câble se tend.",
 				"done": "Branchement réussi. Un coffre de maintenance s’est ouvert sous nos pieds."
 			},
@@ -157,7 +157,7 @@ const STORIES = [
 	},
 	{
 		"title": "L’océan dans la cabine",
-		"intro": "Une bouteille d’Abyssia roule aux pieds de Kayro en plein vol. Elle contient une poignée de sel et le journal de bord de Varkhan.",
+		"intro": "Sur Titan, une capsule dérive sur un lac de méthane. Le journal de Varkhan est coincé sous le couvercle.",
 		"ending": "Leviathor replonge. Dans le cinquième fragment, Varkhan arrête le temps à bord une minute avant la rupture de la coque.",
 		"gear": "Plastron des marées",
 		"quests": [
@@ -165,13 +165,13 @@ const STORIES = [
 				"name": "Les amarres noyées", "npc": "Yane", "kind": "rescue", "item": "Attache",
 				"line": "Ma combinaison est coincée sous le ponton ! Libère les deux attaches avant que la marée remonte.",
 				"reply": "Respire au rythme de ma voix, j’arrive.",
-				"done": "Merci. Ce sel sur tes gants vient des fonds où l’Aurore a heurté la mer suspendue."
+				"done": "Merci. Cette vase vient du fond du lac où l’Aurore a failli sombrer."
 			},
 			{
-				"name": "Les arbres à marée", "npc": "Iko", "kind": "guard", "item": "Chasseur",
-				"line": "Je dois ouvrir la vanne entre les racines. Garde ces trois chasseurs loin de ma pompe.",
+				"name": "La pompe des marées", "npc": "Iko", "kind": "guard", "item": "Chasseur",
+				"line": "Je dois ouvrir la vanne à méthane. Garde ces trois chasseurs loin de ma pompe.",
 				"reply": "Tiens bon, je les attire sur la berge.",
-				"done": "La pression baisse dans la grotte. Les anciens capteurs viennent de se rallumer."
+				"done": "La pression baisse dans la baie. Les anciens capteurs viennent de se rallumer."
 			},
 			{
 				"name": "Le bruit de la coque", "npc": "Yane", "kind": "explore", "item": "Capteur",
@@ -181,7 +181,7 @@ const STORIES = [
 			},
 			{
 				"name": "L’écluse renversée", "npc": "Ola", "kind": "signal", "item": "Vanne",
-				"line": "Ces vannes suivent les marées de trois lunes. Respecte leur ordre pour vider l’écluse.",
+				"line": "Ces vannes règlent le débit du méthane. Respecte leur ordre pour vider l’écluse.",
 				"reply": "Je sens la pression changer sous mes doigts.",
 				"done": "Le fond est sec. Regarde la marque de l’Aurore, elle se prolonge jusque dans le sanctuaire."
 			},
@@ -195,7 +195,7 @@ const STORIES = [
 	},
 	{
 		"title": "La femme qui comptait les hivers",
-		"intro": "Maïa rejoint Kayro sur Cryon. Dans la glace, les appels d’Iria se sont empilés hiver après hiver, comme les pages d’un livre.",
+		"intro": "Maïa rejoint Kayro sur Europe, la lune glacée de Jupiter. Dans la glace, les appels d’Iria se sont empilés hiver après hiver, comme les pages d’un livre.",
 		"ending": "Malakar se fissure. Le sixième fragment libère un plan tracé par Iria sur la buée de son hublot. Elle a entouré la fissure à colmater pour sauver la coque.",
 		"gear": "Manteau des longues nuits",
 		"quests": [
@@ -209,7 +209,7 @@ const STORIES = [
 				"name": "La piste qui craque", "npc": "Enn", "kind": "escort", "item": "Pieu",
 				"line": "Je porte le dernier ancrage thermique. Guide-moi entre les deux pieux sans quitter la piste.",
 				"reply": "Néox entend les fissures avant nous. Suivons-le.",
-				"done": "L’ancrage tient. Nous pouvons réchauffer la grotte sans faire céder le plafond."
+				"done": "L’ancrage tient. Nous pouvons réchauffer la crevasse sans faire céder le plafond."
 			},
 			{
 				"name": "La vitre témoin", "npc": "Avi", "kind": "signal", "item": "Résistance",
@@ -221,7 +221,7 @@ const STORIES = [
 				"name": "La réserve blanche", "npc": "Enn", "kind": "hunt", "item": "Pillard",
 				"line": "Trois pillards démontent les réservoirs du refuge. Chasse-les, ou nous manquerons de chaleur.",
 				"reply": "Garde les portes fermées jusqu’à mon retour.",
-				"done": "Les réserves sont sauves. J’y ai retrouvé un échantillon de verre vivant forgé sur Ignaros."
+				"done": "Les réserves sont sauves. J’y ai retrouvé un échantillon de verre vivant forgé sur Io."
 			},
 			{
 				"name": "L’autre côté du verre", "npc": "Maïa", "kind": "guard", "item": "Ombre",
@@ -233,15 +233,15 @@ const STORIES = [
 	},
 	{
 		"title": "Une étoile à repriser",
-		"intro": "Les verriers d’Ignaros savent souder une coque en plein vol. Leur atelier vient de s’éteindre pour la première fois en neuf siècles.",
-		"ending": "Le septième fragment tombe des mâchoires de Zarkhos. Le verre vivant prend la forme du dessin d’Iria et pointe vers Astralis.",
+		"intro": "Les verriers d’Io savent souder une coque en plein vol. Leur atelier vient de s’éteindre pour la première fois en neuf siècles.",
+		"ending": "Le septième fragment tombe des mâchoires de Zarkhos. Le verre vivant prend la forme du dessin d’Iria et pointe vers la Lune.",
 		"gear": "Cotte de verre vivant",
 		"quests": [
 			{
 				"name": "La flamme bleue", "npc": "Bahi", "kind": "explore", "item": "Brûleur",
 				"line": "Compare les deux brûleurs du four communal. L’un d’eux a laissé du givre sur ma pince.",
 				"reply": "Du givre à cette température ? Quelqu’un aspire la chaleur.",
-				"done": "Une conduite a été déviée vers les bois de cendre. Le four s’est vidé par là."
+				"done": "Une conduite a été déviée vers les évents de soufre. Le four s’est vidé par là."
 			},
 			{
 				"name": "Les voleurs de braise", "npc": "Rin", "kind": "hunt", "item": "Siphonneur",
@@ -271,19 +271,19 @@ const STORIES = [
 	},
 	{
 		"title": "Le port des îles absentes",
-		"intro": "Astralis abrite un port dont les quais tournent autour d’une planète brisée. L’Aurore y passe une fois par minute, toujours hors de portée.",
-		"ending": "Vorthex perd le huitième fragment. Le verre franchit la faille et scelle la coque. Un remorqueur d’Oméga répond enfin à l’appel.",
+		"intro": "Sur la Lune, les quais du port flottent au-dessus des cratères. L’Aurore y passe une fois par minute, toujours hors de portée.",
+		"ending": "Vorthex perd le huitième fragment. Le verre franchit la faille et scelle la coque. Un remorqueur de Ganymède répond enfin à l’appel.",
 		"gear": "Bottes de dérive",
 		"quests": [
 			{
 				"name": "Quai sans retour", "npc": "Pio", "kind": "rescue", "item": "Loquet",
 				"line": "Mon abri est resté entre deux îles. Débloque les deux loquets avant le prochain passage.",
 				"reply": "Accroche-toi, je vais ramener l’abri du bon côté.",
-				"done": "Mes pieds touchent le sol ! J’ai vu l’Aurore passer derrière le bosquet, à l’envers."
+				"done": "Mes pieds touchent le sol ! J’ai vu l’Aurore passer derrière le cratère, à l’envers."
 			},
 			{
 				"name": "Les ombres des îles", "npc": "Ume", "kind": "explore", "item": "Reflet",
-				"line": "Observe les deux reflets entre les troncs. L’un montre le navire avant l’impact, l’autre après.",
+				"line": "Observe les deux reflets entre les roches. L’un montre le navire avant l’impact, l’autre après.",
 				"reply": "Le hublot fendu est à bâbord. Ce reflet-là nous intéresse.",
 				"done": "Tu as trouvé la bonne trajectoire. Il reste à guider notre pilote vers l’ouverture."
 			},
@@ -308,8 +308,8 @@ const STORIES = [
 		]
 	},
 	{
-		"title": "Les prisonniers d’Oméga",
-		"intro": "Le remorqueur est vide. Depuis dix-neuf ans, les mécaniciens qui ont refusé de voler du temps pour Varkhan sont enfermés dans la forteresse.",
+		"title": "Les prisonniers de Ganymède",
+		"intro": "Sur Ganymède, le remorqueur est vide. Depuis dix-neuf ans, les mécaniciens qui ont refusé de voler du temps pour Varkhan sont enfermés dans la forteresse.",
 		"ending": "Ignaroth replie ses ailes. Avec le neuvième fragment, les mécaniciens accrochent l’Aurore au remorqueur. Varkhan refuse de lâcher les commandes.",
 		"gear": "Écu des mutins",
 		"quests": [
@@ -317,7 +317,7 @@ const STORIES = [
 				"name": "Une voix dans la citerne", "npc": "Zel", "kind": "signal", "item": "Antenne",
 				"line": "Les captifs utilisent les canalisations comme radio. Raccorde nos trois antennes dans le bon ordre.",
 				"reply": "Ici Kayro. Est-ce que quelqu’un m’entend ?",
-				"done": "Le chef des mécaniciens a répondu. L’entrée de service se cache derrière le bois."
+				"done": "Le chef des mécaniciens a répondu. L’entrée de service se cache derrière les sillons."
 			},
 			{
 				"name": "La relève", "npc": "Zel", "kind": "hunt", "item": "Patrouilleur",
@@ -347,7 +347,7 @@ const STORIES = [
 	},
 	{
 		"title": "La minute d’après",
-		"intro": "Dans l’Infini, Kayro entre dans la dernière minute de l’Aurore. Derrière une vitre réparée, Iria lève la main pour frapper une quatrième fois.",
+		"intro": "Sur Pluton, Kayro franchit les portes du palais de glace et entre dans la dernière minute de l’Aurore. Derrière une vitre réparée, Iria lève la main pour frapper une quatrième fois.",
 		"ending": "Varkhan ouvre la main. Le dixième fragment rejoint le Cœur et l’horloge avance enfin. Au quai, Iria reconnaît sa mère à la berceuse. Les 312 passagers rentrent chez eux.",
 		"gear": "Cœur de l’équipage",
 		"quests": [
@@ -383,4 +383,18 @@ const STORIES = [
 			}
 		]
 	}
+]
+
+# Impératifs courts, en parallèle des dialogues pour la lecture pendant la course.
+const TASKS = [
+	["Ramasse les plaques postales","Examine les mâts brûlés","Libère Jal des deux verrous","Protège Sila","Active les émetteurs"],
+	["Guide Amba sur les passerelles","Chasse les prédateurs","Recueille les gouttes d’ambre","Compare les dessins","Protège Yor"],
+	["Compare les cadrans","Ramasse les dents d’or","Accorde les diapasons","Élimine les sentinelles","Brise les sceaux de Tali"],
+	["Active les relais","Conduis Sol aux prises","Retrouve les tickets","Protège Mika","Écoute les messages"],
+	["Détache la combinaison de Yane","Protège Iko","Lis les capteurs de pression","Ouvre les vannes","Élimine les traqueurs"],
+	["Ramasse les feuillets gelés","Accompagne Enn aux pieux","Active les résistances","Chasse les pillards","Protège Maïa"],
+	["Inspecte les brûleurs","Chasse les siphonneurs","Libère Keb de la nacelle","Ramasse les perles noires","Actionne les soufflets"],
+	["Débloque les loquets de Pio","Compare les reflets","Guide Pio vers les ancres","Protège Ume","Élimine les guetteurs"],
+	["Active les antennes","Élimine les patrouilleurs","Ouvre la cellule de Tao","Protège Tao","Récupère les insignes"],
+	["Guide Maïa dans le village","Chasse les dévoreurs","Lis les journaux de bord","Active les balises","Protège Maïa"]
 ]

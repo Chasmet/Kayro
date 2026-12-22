@@ -67,7 +67,8 @@ func setup(g,env,light,base,tint):
 	g.world.add_child(motes)
 	portal = ring(g,Vector3(0,2.1,-134),2.3,tint)
 	portal.visible = false
-	skyline(g,base,tint)
+	backdrop = Node3D.new()
+	g.world.add_child(backdrop)
 	for i in range(3):
 		var pos = Vector3(ROUTES[c][i+1],1.1,[-44,-77,-111][i])
 		var gem = ring(g,pos,.78,tint)
@@ -103,53 +104,8 @@ func tick(g,delta):
 	portal.visible = g.boss_defeated
 	if portal.visible: portal.rotate_object_local(Vector3.UP,delta)
 
-func landmark(g,p,h,tint,rng):
-	var c = g.chapter
-	var shape
-	match c:
-		1:
-			shape = CylinderMesh.new()
-			shape.top_radius = .2
-			shape.bottom_radius = .93
-			shape.height = h
-			shape.radial_segments = 9
-			for i in range(3):
-				var leaves = SphereMesh.new()
-				leaves.radial_segments = 10
-				leaves.rings = 5
-				var crown = g.mesh(g.world,leaves,p+Vector3(cos(i*2.1),h-.6*i,sin(i*2.1)),g.mat(tint.darkened(.48+.08*i)))
-				crown.scale = Vector3(4,1.8,3)
-		2,5,6:
-			shape = CylinderMesh.new()
-			shape.radial_segments = [6,5,8][[2,5,6].find(c)]
-			shape.height = h
-			shape.top_radius = .04 if c == 5 else 1.35
-			shape.bottom_radius = 1.8
-		4,7,9:
-			var hoop = ring(g,p+Vector3.UP*h*.53,h*.42,tint)
-			hoop.rotation.z = .48 if c == 7 else 0.0
-			hoop.rotation.y = rng.randf_range(-.7,.7)
-			shape = Octagon.new_mesh(h*.5)
-		_:
-			shape = BoxMesh.new()
-			shape.size = Vector3(2.4,h,2.4)
-			var neon = g.box(g.world,p+Vector3(0,h*.56,1.23),Vector3(.22,h*.74,.08),tint,false,true)
-			if c == 3: neon.scale = Vector3(8,.04,1)
-	var body = g.mesh(g.world,shape,p+Vector3.UP*h*.5,surface)
-	body.visibility_range_end = 63
-	if c in [5,7,9]: body.rotation.z = rng.randf_range(-.46,.46)
-
-class Octagon:
-	static func new_mesh(h):
-		var stone = CylinderMesh.new()
-		stone.radial_segments = 8
-		stone.height = h
-		stone.top_radius = .7
-		stone.bottom_radius = .08
-		return stone
-
 const POWERS = ["Impulsion","Grappin","Résonance","Ionisation","Bulle","Ancrage","Surcharge","Faille","Bouclier","Cœur"]
-const HINTS = ["Vise l’ennemi le plus proche","Grappin au bord du vide","Dissipe la tempête","Désactive les lasers","Bulle contre la pression","Ancre tes pas sur la glace","Surcharge contre les flammes","Traverse le vide avec Faille","Bloque les salves","Réunis les trois échos"]
+const HINTS = ["Vise l’ennemi le plus proche","Grappin au bord du passage","Dissipe la tempête","Désactive les lasers","Bulle contre la pression","Ancre tes pas sur la glace","Surcharge contre les flammes","Franchis la crête avec Faille","Bloque les salves","Réunis les trois échos"]
 var recharge = 0.0
 var protected_time = 0.0
 var hazards = []
@@ -265,46 +221,3 @@ func activate(g):
 			m.cooldown = 2.6
 		m.hp -= [32,18,24,16,0,10,46,26,0,35][c]
 		if c in [0,1]: break
-
-func skyline(g,base,tint):
-	var curtain = Node3D.new()
-	g.world.add_child(curtain)
-	backdrop = curtain
-	var rng = RandomNumberGenerator.new()
-	rng.seed = 799+g.chapter*113
-	var c = g.chapter
-	# Lower strata behind the far edge. Avoid empty horizons at the end of the route.
-	for row in range(1 if g.economy else 2):
-		for i in range(-6,7):
-			var x = 4.5*i+rng.randf_range(-1,1)
-			var z = -144-row*12+rng.randf_range(-3,3)
-			var y = rng.randf_range(2,9)+row*8+absf(x)*.32
-			var mat = g.mat(base.darkened(.42) if row==0 else base.lerp(tint,.21))
-			var shape
-			if c in [0,3,8]:
-				shape = BoxMesh.new()
-				shape.size = Vector3(4.1,y+14,4)
-				for k in range(1 if g.economy else 3):
-					g.box(curtain,Vector3(x-1+k,y-4,z+2.03),Vector3(.1,6,.1),tint.darkened(.56),false,true)
-			else:
-				shape = CylinderMesh.new()
-				shape.height = y+14
-				shape.radial_segments = 7
-				shape.top_radius = .12 if c in [2,5,7,9] else 1.85
-				shape.bottom_radius = 4.3
-			var spire = g.mesh(curtain,shape,Vector3(x,(y-14)*.5,z),mat)
-			spire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if c in [5,7,9]: spire.rotation.z = rng.randf_range(-.42,.42)
-			if c == 1:
-				var leaf = SphereMesh.new()
-				leaf.radial_segments = 9
-				leaf.rings = 4
-				g.mesh(curtain,leaf,Vector3(x,y,z),g.mat(tint.darkened(.68))).scale = Vector3(9,5,8)
-	var halo = ring(g,Vector3(0,3.8,-139),[5.4,6,6.6,5.8,7.2,6,6,7,5.8,7.4][c],tint.darkened(.34))
-	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var arch = ring(g,halo.position+Vector3.BACK*.25,halo.mesh.outer_radius*1.09,tint)
-	arch.material_override = surface
-	var inset = ring(g,Vector3(0,.026,-128),6.6,tint.darkened(.45))
-	inset.rotation.x = 0
-	inset.mesh.inner_radius = 6.53
-	inset.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

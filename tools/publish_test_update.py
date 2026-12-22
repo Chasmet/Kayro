@@ -1,4 +1,4 @@
-"""Publish 0.1.20 after validation, only if signing matches the previous public 0.1.19 APK."""
+"""Publish 0.1.21 after validation, only if signing matches the previous public 0.1.20 APK."""
 import hashlib
 import io
 import time
@@ -12,8 +12,8 @@ import urllib.error
 import zipfile
 
 API = "https://api.github.com/repos/Chasmet/Kayro"
-TAG = "v0.1.20"
-BASE_TAG = "v0.1.19"
+TAG = "v0.1.21"
+BASE_TAG = "v0.1.20"
 APK = pathlib.Path("build/KAYRO-debug.apk")
 TOKEN = os.environ["GH_TOKEN"]
 HEAD = os.environ["GITHUB_SHA"]
@@ -43,13 +43,13 @@ def signer(path):
 def main():
     # The Android 14 test build drives the first quest, reloads the profile
     # and exercises the three cameras. Do not release if that test fails.
-    if TAG == "v0.1.20":
+    if TAG == "v0.1.21":
         for _ in range(60):
-            run = json.loads(api(API+"/actions/runs/51046844489"))
+            run = json.loads(api(API+"/actions/runs/51052177718"))
             if run["status"] == "completed":
                 break
             time.sleep(10)
-        if run.get("conclusion") != "success" or run["head_sha"] != "9d9637601ea3e1618e526d373d3c1d9daf43ce57":
+        if run.get("conclusion") != "success" or run["head_sha"] != "39c5877cc280a4983e174498cb49270ab6f681d1":
             raise RuntimeError("Inspect Android 14 QA before publication")
         print("Android 14 quest, saved profile, cameras and 10 planets verified.")
     old = pathlib.Path("/tmp/KAYRO-previous.apk")
@@ -59,7 +59,7 @@ def main():
             target.write(chunk)
     if signer(old) != signer(APK):
         raise RuntimeError("Signing mismatch: not publishing an incompatible update")
-    print("Signing certificate matches public test version 0.1.19.")
+    print("Signing certificate matches public test version 0.1.20.")
     try:
         existing = json.loads(api(API + "/releases/tags/" + TAG))
     except urllib.error.HTTPError as ex:
@@ -73,8 +73,8 @@ def main():
         raise RuntimeError("Existing incomplete release: inspect before retrying")
     release = json.loads(api(API + "/releases", json.dumps({
         "tag_name": TAG, "target_commitish": HEAD,
-        "name": "KAYRO 0.1.20 — Les dix planètes",
-        "body": "Dix planètes, de 650 à 940 mètres, reliefs, routes, architectures et ciels distincts, vingt nouveaux matériaux et soixante textures. Caméra élargie corrigée près des obstacles, relief et contraste affinés. Les 50 quêtes, le journal et la progression sont conservés.",
+        "name": "KAYRO 0.1.21 — Au sol, de Mars à Pluton",
+        "body": "Dix terrains continus du Système solaire. Villages, hameaux, habitants et animaux, 50 missions avec flèche et distance, niveaux 1 à 1 000, boss sur le terrain. Les anciens niveaux, crédits et équipements sont conservés. Les missions des nouveaux lieux commencent à la première rencontre.",
         "draft": True, "prerelease": False
     }).encode(), "POST"))
     upload = release["upload_url"].split("{")[0] + "?name=KAYRO.apk"

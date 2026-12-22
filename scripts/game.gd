@@ -1,16 +1,16 @@
 extends Node
 
 const CHAPTERS = [
-	["Noxara", "Le réveil du gantelet", Color("#ed9a4e"), Color("#263b4d"), "Colosse de fer"],
-	["Sylvaris", "Les racines du ciel", Color("#4bcfa2"), Color("#163f38"), "Thornyx"],
-	["Kharzon", "Les temples oubliés", Color("#eec16a"), Color("#70523c"), "Neonix"],
-	["Néopolis", "Les rues de néon", Color("#c45eff"), Color("#22223f"), "Fenryx"],
-	["Abyssia", "Les profondeurs perdues", Color("#35cfff"), Color("#12394f"), "Leviathor"],
-	["Cryon", "Le silence des glaces", Color("#b6edff"), Color("#3d6581"), "Malakar"],
-	["Ignaros", "Le feu primordial", Color("#ff6944"), Color("#542c32"), "Zarkhos"],
-	["Astralis", "Les îles de l'infini", Color("#b9a2ff"), Color("#28284c"), "Vorthex"],
-	["Oméga", "La forteresse", Color("#f76e82"), Color("#3d4658"), "Ignaroth"],
-	["L'Infini", "Le dernier fragment", Color("#f3dcff"), Color("#341f50"), "Varkhan"]
+	["Mars","Valles Marineris",Color("#ffa261"),Color("#86432c"),"Colosse de fer"],
+	["Terre","Les Alpes",Color("#72dda6"),Color("#274d32"),"Thornyx"],
+	["Mercure","Caloris",Color("#f5cb91"),Color("#665c58"),"Neonix"],
+	["Vénus","Ishtar Terra",Color("#ffb247"),Color("#826131"),"Fenryx"],
+	["Titan","Kraken Mare",Color("#ffd276"),Color("#674932"),"Leviathor"],
+	["Europe","Conamara",Color("#9dddff"),Color("#5f889b"),"Malakar"],
+	["Io","Pélé",Color("#ff7447"),Color("#865325"),"Zarkhos"],
+	["Lune","Mer de la Tranquillité",Color("#acdcff"),Color("#555860"),"Vorthex"],
+	["Ganymède","Les sillons",Color("#d5def8"),Color("#686e76"),"Ignaroth"],
+	["Pluton","Plaine de Spoutnik",Color("#ffdabd"),Color("#a2948e"),"Varkhan"]
 ]
 const HERO_PATH = "res://assets/characters/main/kayro.glb"
 const ENEMY_PATH = "res://assets/characters/enemies/krazek.glb"
@@ -148,6 +148,8 @@ const MODELS = {
 }
 const PATROLS = [["Contre","Porte"],["FaimPlis","Vitrail"],["Accord","Contre"],["Porte","vorthex"],["NacreCreuse","Maree"],["Vitrail","Porte"],["Contre","Maree"],["EclatVide","Accord"],["Porte","vorthex"],["FaimPlis","EclatVide"]]
 var valley
+var landscape
+var level_badge: Label
 var logbook
 var journal_button: Button
 var scout
@@ -188,6 +190,7 @@ func clear_game():
 	realm = null
 	logbook = null
 	valley = null
+	landscape = null
 	scout = null
 	wheels = null
 	orbit = 0
@@ -314,7 +317,7 @@ func show_menu():
 	column.add_child(text_label("DIX MONDES • UNE AVENTURE", 22))
 	column.add_child(button("JOUER  ›", func(): expedition(unlocked)))
 	column.add_child(button("CHAPITRES", func(): show_chapters()))
-	column.add_child(button("PROFIL  ·  NIV %d" % rpg.level, show_rpg_profile))
+	column.add_child(button("PROFIL  ·  Niveau %d" % rpg.level, show_rpg_profile))
 	column.add_child(button("RÉGLAGES", show_settings))
 	column.add_child(button("COMMANDES", func(): show_help()))
 	column.add_child(text_label("Version " + updates.installed_version() + "  •  Hors ligne", 21))
@@ -359,7 +362,7 @@ func show_chapters():
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 12)
 	scroll.add_child(col)
-	col.add_child(text_label("LES DIX MONDES", 40))
+	col.add_child(text_label("SYSTÈME SOLAIRE", 40))
 	for i in range(CHAPTERS.size()):
 		var b = button("%02d  ·  %s   /   %s" % [i+1, CHAPTERS[i][0],CHAPTERS[i][4]], expedition.bind(i))
 		b.text += "  ·  %d/5" % rpg.journey(i).index
@@ -406,6 +409,7 @@ func expedition(index: int):
 	valley = preload("res://scripts/valley.gd").new()
 	valley.init(self)
 	valley.populate(self)
+	if rpg.journey(chapter).ending: rpg.repeat(chapter)
 	logbook = preload("res://scripts/journey.gd").new()
 	logbook.setup(self)
 	scout.body.position = player.position+Vector3(1,.4,1)
@@ -472,28 +476,14 @@ func build_world():
 	realm.setup(self,environment,light,ground,accent)
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 72613 + chapter * 1237
-	# A linear route with three arenas and jump gaps.
+	# Navigation anchors preserve the old jumps and powers on continuous ground.
 	var zs = [0,-15,-30,-44,-60,-77,-94,-111,-128]
 	for i in range(zs.size()):
 		var z: float = zs[i]
-		var width = 15.0 if i%2 == 0 else [8,6,7,5.5,8,6.5,6,5.8,7,6][chapter]
 		var dx = 0 if i%2 == 0 else Realm.ROUTES[chapter][int(i/2)]
-		var platform = Node3D.new()
-		world.add_child(platform)
-		platform.position.x = dx
-		var length = 17.0 if i == 8 else (14.6 if i%2 == 1 and chapter != 0 else 13.0)
 		platforms.append(Vector3(dx,0,z))
-		var floor_body = box(platform,Vector3(0,-0.6,z),Vector3(width,1.2,length),ground,true)
-		floor_body.get_child(0).material_override = realm.surface
-		box(platform,Vector3(0,-1.45,z),Vector3(width*0.88,0.5,length*0.87),accent.darkened(0.55))
-		for sign_x in [-1,1]:
-			box(platform,Vector3(sign_x*(width/2-0.18),0.05,z),Vector3(0.12,0.12,length),accent,false,true)
-			for k in range(1 if economy else 3):
-				# Keep the entire prop outside the chase camera corridor, including bends.
-				var margin = 6.2 if chapter in [4,7,9] else 3.2
-				var x = sign_x * (maxf(8.0,width/2+absf(dx)) + margin + rng.randf_range(0,5))
-				var zz = z + rng.randf_range(-6,6)
-				realm.landmark(self,Vector3(x,-1,zz),rng.randf_range(3.0,12.0),accent,rng)
+	landscape = preload("res://scripts/basin.gd").new()
+	landscape.build(self,realm.surface)
 	if chapter == 0:
 		build_low_passage(accent,ground)
 		build_traversal_course(accent,ground)
@@ -505,23 +495,24 @@ func build_world():
 	camera = Camera3D.new()
 	world.add_child(camera)
 	camera.fov = 50
-	camera.far = 150
+	camera.far = 540
 	camera.current = true
 
 func build_arena_gate(n: int, z: float, accent: Color) -> Node3D:
-	var barrier = box(world,Vector3(0,2.6,z),Vector3(15.4,5.2,0.45),accent,true)
+	var barrier = box(world,Vector3(0,2.6,z),Vector3(30,5.2,0.45),accent,true)
 	var panel = barrier.get_child(0) as MeshInstance3D
 	var material = panel.material_override as StandardMaterial3D
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color = Color(accent.r,accent.g,accent.b,0.18)
+	material.albedo_color = Color(accent.r,accent.g,accent.b,0.055)
 	panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for x in [-7.4,7.4]:
+	for x in [-10.8,10.8]:
 		box(barrier,Vector3(x,0,0),Vector3(0.35,5.2,0.65),accent,true,true)
-	box(barrier,Vector3(0,2.4,0),Vector3(15.4,0.25,0.6),accent,false,true)
+	box(barrier,Vector3(0,2.4,0),Vector3(21.9,0.14,0.6),accent,false,true)
 	var label = Label3D.new()
 	barrier.add_child(label)
 	label.position = Vector3(0,0.8,0.3)
-	label.text = "VAGUE %d — ÉLIMINE LES ENNEMIS" % n
+	label.text = "Secteur %d" % n
+	label.visibility_range_end = 12.0
 	label.font_size = 48
 	label.pixel_size = 0.012
 	label.modulate = accent
@@ -555,13 +546,13 @@ func build_traversal_course(accent: Color, ground: Color):
 	var crown = SphereMesh.new()
 	crown.radius = 1.45
 	crown.height = 2.4
-	mesh(world,crown,Vector3(-6.0,5.0,-0.5),mat(Color("#456b50")))
+	mesh(world,crown,Vector3(-6.0,5.0,-0.5),mat(Color("#ad7149")))
 	# Actual solid branch landing, with open vertical approach in front.
 	box(world,Vector3(-4.8,2.35,-0.85),Vector3(2.2,0.4,1.8),bark.lightened(0.18),true)
 	for i in range(4):
 		box(world,Vector3(-5.65,0.6+float(i)*0.45,0.4),Vector3(0.8,0.13,0.32),bark)
 	traversal_points.append({"kind":"climb_tree","entry":Vector3(-4.8,0,1.5),"exit":Vector3(-4.8,2.65,-0.85),"duration":1.55})
-	traversal_sign(Vector3(-4.8,0.85,1.5),"ARBRE · AVANCE",accent)
+	traversal_sign(Vector3(-4.8,0.85,1.5),"ESCALADE · AVANCE",accent)
 	# Optional vine crossing of the existing first gap. No extra solid collider
 	# intersects the swing path; the second platform is the landing surface.
 	var beam = CylinderMesh.new()
@@ -789,18 +780,33 @@ func notify(value: String, seconds = 2.0):
 
 func build_hud():
 	var root = new_ui()
+	var shade = ColorRect.new()
+	root.add_child(shade)
+	shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	shade.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	shade.offset_bottom=207
+	shade.color=Color(.023,.055,.094,.87)
 	var top = VBoxContainer.new()
 	root.add_child(top)
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 18
-	top.offset_right = -18
-	top.offset_top = 14
-	top.add_theme_constant_override("separation",2)
+	top.offset_left = 15
+	top.offset_right = -15
+	top.offset_top = 4
+	top.add_theme_constant_override("separation",1)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var title = text_label("%02d · %s — %s" % [chapter+1, CHAPTERS[chapter][0], CHAPTERS[chapter][1]],22)
-	top.add_child(title)
-	hud = text_label("",20)
-	top.add_child(hud)
+	var line = HBoxContainer.new()
+	top.add_child(line)
+	level_badge=text_label("NIVEAU %d" % rpg.level,32)
+	level_badge.custom_minimum_size.x=227
+	level_badge.modulate=Color("ffdc83")
+	level_badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	line.add_child(level_badge)
+	hud=text_label("%02d  ·  %s" % [chapter+1,CHAPTERS[chapter][0]],23)
+	hud.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	hud.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	hud.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	hud.clip_text=true
+	line.add_child(hud)
 	var grid = GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation",15)
@@ -813,7 +819,7 @@ func build_hud():
 	boss_meter = ProgressBar.new()
 	boss_meter.max_value = 180
 	boss_meter.show_percentage = false
-	boss_meter.custom_minimum_size = Vector2(0,13)
+	boss_meter.custom_minimum_size = Vector2(0,8)
 	boss_meter.add_theme_stylebox_override("background",style(Color("#141221"),5))
 	var fill = style(CHAPTERS[chapter][2],5)
 	fill.border_color = Color("#ffefd4")
@@ -848,7 +854,13 @@ func build_hud():
 	message = text_label("",20)
 	message.modulate = Color("#eec16a")
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	top.add_child(message)
+	root.add_child(message)
+	message.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	message.offset_left=12
+	message.offset_right=-12
+	message.offset_top=318
+	message.offset_bottom=376
+	message.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	controls = TouchControls.new()
 	root.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -974,8 +986,11 @@ func recover():
 		player.velocity = Vector3.ZERO
 		cancel_attack()
 		return
+	if valley and car_mode!="":
+		leave_test_car(checkpoint,true)
 	if wave == 0 or car_mode != "":
-		start_chapter(chapter)
+		if valley: expedition(chapter)
+		else: start_chapter(chapter)
 		return
 	hp = rpg.max_hp()
 	stamina = rpg.max_stamina()
@@ -1048,7 +1063,7 @@ func update_encounters(delta):
 			if mob.boss:
 				boss_defeated = true
 				shards = 1
-				notify("Fragment récupéré · NIV %d ! Avance vers le portail." % rpg.level,4.0)
+				notify("Fragment récupéré · Niveau %d ! Avance vers le portail." % rpg.level,4.0)
 				mob.guardian.defeat(self,mob)
 			else:
 				b.queue_free()
@@ -1061,7 +1076,7 @@ func update_encounters(delta):
 		arena_gates.erase(wave)
 		barrier.queue_free()
 		if logbook: logbook.save_route()
-		notify("VAGUE %d TERMINÉE — NIV %d · PASSAGE OUVERT" % [wave,rpg.level],2.5)
+		notify("GROUPE %d VAINCU · Niveau %d · PASSAGE OUVERT" % [wave,rpg.level],2.5)
 	refresh_combat_hud()
 
 	if boss_defeated and z < -132:
@@ -1092,7 +1107,7 @@ func advance_mob(mob: Dictionary, delta: float):
 	var defend: bool = quest and mob.get("defend",false)
 	var in_zone: bool = not quest or player.position.distance_squared_to(mob.spawn)<=144.0
 	# Cap the advantage of an overleveled party and give underleveled players longer tells.
-	var pressure = clampf((rpg.level-int(mob.level))*.012,-.12,.15)
+	var pressure = clampf((rpg.level-int(mob.level))*.0014,-.12,.15)
 	var skill = maxi(0,int(mob.level)+clampi(rpg.level-int(mob.level),-8,12))
 	if not mob.boss:
 		if quest:
@@ -1152,10 +1167,10 @@ func advance_mob(mob: Dictionary, delta: float):
 			elif can_bite and not ward_strike:
 				if pet_flat.length()<.1 or strike.dot(pet_flat.normalized())>.35:
 					hurt_neox(int(mob.damage))
-			mob.cooldown = (1.05 if mob.boss else maxf(.80,1.28-float(mob.level)*.005))-pressure*.48
+			mob.cooldown = (1.05 if mob.boss else maxf(.80,1.28-float(mob.level)*.00055))-pressure*.48
 	elif mob.cooldown <= 0.0 and b.is_on_floor() and (hero_close or can_bite or (raid and ward_close)):
 		mob.state = "attaque"
-		mob.windup = 0.72 if mob.boss else maxf(.34,.50-float(skill)*.0015-pressure*.25)
+		mob.windup = 0.72 if mob.boss else maxf(.34,.50-float(skill)*.00018-pressure*.25)
 		mob.ward_strike = raid
 		var aim = ward_flat if raid else (pet_flat if can_bite and not hero_close else flat)
 		mob.strike_direction = aim.normalized() if aim.length() > 0.1 else Vector3.FORWARD
@@ -1237,15 +1252,14 @@ func refresh_combat_hud():
 	if boss_meter.visible:
 		boss_meter.max_value = mobs[0].max_hp
 		boss_meter.value = mobs[0].hp
-		hud.text = "BOSS %d/%d PV · NIV %d · PHASE %d" % [maxi(int(mobs[0].hp),0),mobs[0].max_hp,mobs[0].level,mobs[0].guardian.phase+1]
-	elif wave in [1,2,3] and not mobs.is_empty():
-		hud.text = "VAGUE %d/3 · ENNEMIS %d" % [wave,mobs.size()]
-	elif logbook and logbook.index<5 and wave==0:
-		hud.text = logbook.guide
-	elif valley and player.position.z>6:
-		hud.text = "RELIQUES %d/3 · ARCHES %d m" % [valley.found,roundi(player.position.z-6)]
+		hud.text = "BOSS %d/%d · Niveau %d" % [maxi(int(mobs[0].hp),0),mobs[0].max_hp,mobs[0].level]
+	elif not mobs.is_empty():
+		var foe=mobs.front()
+		for other in mobs:
+			if other.body.position.distance_squared_to(player.position)<foe.body.position.distance_squared_to(player.position): foe=other
+		hud.text = "ENNEMIS %d  ·  Niveau %d" % [mobs.size(),foe.level]
 	else:
-		hud.text = "VAGUE %d/3 · FRAGMENT %d/1" % [mini(wave,3),shards]
+		hud.text = "%02d  ·  %s" % [chapter+1, CHAPTERS[chapter][0].to_upper()]
 	if rpg_refresh<=0.0:
 		refresh_rpg_meters()
 		rpg_refresh = .075
@@ -1260,6 +1274,7 @@ func spawn_wave(n: int,z: float,count: int):
 
 func finish_chapter():
 	active = false
+	if logbook: logbook.navigator.hide()
 	unlocked = maxi(unlocked,mini(chapter+1,9))
 	var cfg = ConfigFile.new()
 	cfg.load(SAVE)
@@ -1753,7 +1768,7 @@ func add_rpg_meter(grid: GridContainer, key: String, color: Color):
 	col.add_child(label)
 	var bar = ProgressBar.new()
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0,11)
+	bar.custom_minimum_size = Vector2(0,9)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_theme_stylebox_override("background",style(Color("#1a2939"),5))
 	bar.add_theme_stylebox_override("fill",style(color,5))
@@ -1768,10 +1783,11 @@ func set_rpg_meter(key: String, title: String, value: float, maximum: float):
 	rpg_bars[key].value = clampf(value,0,maximum)
 
 func refresh_rpg_meters():
-	set_rpg_meter("vie","KAYRO  NIV %d · PV %d/%d" % [rpg.level,maxi(hp,0),rpg.max_hp()],hp,rpg.max_hp())
-	set_rpg_meter("xp","EXP %d/%d" % [rpg.xp,rpg.xp_goal()],rpg.xp,rpg.xp_goal())
+	level_badge.text = "NIVEAU %d" % rpg.level
+	set_rpg_meter("vie","KAYRO  ·  Vie %d/%d" % [maxi(hp,0),rpg.max_hp()],hp,rpg.max_hp())
+	set_rpg_meter("xp","Niveau maximum" if rpg.level>=1000 else "Expérience  %d/100" % rpg.xp,100 if rpg.level>=1000 else rpg.xp,100)
 	set_rpg_meter("endurance","ENDURANCE %d/%d" % [roundi(stamina),rpg.max_stamina()],stamina,rpg.max_stamina())
-	set_rpg_meter("neox","NÉOX  NIV %d · %s" % [rpg.level,"REPLI" if neox_recovery>0 else "%d/%d PV" % [neox_life,rpg.neox_hp()]],neox_life,rpg.neox_hp())
+	set_rpg_meter("neox","NÉOX  ·  %s" % ["REPLI" if neox_recovery>0 else "%d/%d PV" % [neox_life,rpg.neox_hp()]],neox_life,rpg.neox_hp())
 
 func dodge_cost() -> float:
 	return 11.0 if rpg.level>=25 else 18.0
@@ -1802,7 +1818,7 @@ func award_mob(mob: Dictionary):
 	var reward: Dictionary = rpg.award_kill(mob.level,mob.elite,mob.boss)
 	hp = mini(rpg.max_hp(),hp+rpg.max_hp()-old_max+(5 if rpg.level>=50 else 0))
 	if neox_recovery<=0: neox_life = mini(rpg.neox_hp(),neox_life+rpg.neox_hp()-old_neox)
-	notify("NIV %d +%d · +%d crédits%s" % [rpg.level,rpg.level-before,reward.credits," · Noyau rare" if reward.core else ""],2.0)
+	notify("Niveau %d (+%d) · +%d crédits%s" % [rpg.level,rpg.level-before,reward.credits," · Noyau rare" if reward.core else ""],2.0)
 	if not rpg.last_save_ok: notify("Sauvegarde RPG indisponible · réessai prochain gain",3.0)
 	refresh_rpg_meters()
 
@@ -1853,7 +1869,7 @@ func build_rpg_profile_content():
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",13)
 	scroll.add_child(col)
-	col.add_child(text_label("PROFIL · NIV %d" % rpg.level,36))
+	col.add_child(text_label("PROFIL · Niveau %d" % rpg.level,36))
 	col.add_child(text_label("XP %d/%d   ·   Victoires %d" % [rpg.xp,rpg.xp_goal(),rpg.kills],22))
 	col.add_child(text_label("PV %d   ·   END %d   ·   NÉOX %d PV" % [rpg.max_hp(),rpg.max_stamina(),rpg.neox_hp()],21))
 	col.add_child(text_label("Force %d/%d · Défense %d %%" % [rpg.strength(18),rpg.strength(26),100-rpg.damage_taken(100)],21))
@@ -1876,7 +1892,7 @@ func build_rpg_profile_content():
 		purchase.add_theme_font_size_override("font_size",19)
 		purchase.disabled = tier>=10 or rpg.credits<cost or (tier>=3 and rpg.cores<1)
 		row.add_child(purchase)
-	col.add_child(text_label("Niv. 0 au départ · Boss 10 à 100",20))
+	col.add_child(text_label("Niveaux 1 à 1 000 · 100 niveaux par monde",20))
 	for id in rpg.artifacts:
 		var gear_title = preload("res://scripts/chronicles.gd").STORIES[id].gear
 		col.add_child(text_label("%s  ·  %s" % [gear_title,RPG.BONUSES[id%5]],20))

@@ -16,7 +16,8 @@ func run_test():
 			var start = 0.0 if center.x==0 else g.valley.path_x(center.z,signf(center.x))
 			g.player.position = g.valley.point(start,center.z)+Vector3.UP*.2
 			g.player.velocity = Vector3.ZERO
-			for i in range(340):
+			# Cross the full branch, including sites over 45 m from the chosen trail.
+			for i in range(ceili(absf(start-center.x)*60.0/8.0)+70):
 				if absf(g.player.position.x-center.x)<.12: break
 				g.player.velocity = Vector3(signf(center.x-g.player.position.x)*8,g.player.velocity.y-.3667,0)
 				g.player.move_and_slide()
@@ -31,7 +32,7 @@ func run_test():
 			var v = g.valley
 			g.player.position = v.point(0,v.length-9)+Vector3.UP*.3
 			g.player.velocity=Vector3.ZERO
-			for i in range(8600):
+			for i in range(20000):
 				var p = g.player.position
 				if p.z<5: break
 				var dx = (v.path_x(p.z-1.6,side) if side else 0.0)-p.x

@@ -4,10 +4,11 @@ var valley
 var progress: int
 var hero: Vector3
 var vehicle: Vector3
+var destination: Vector3
 var legend = ["Village","Forêt","Grotte","Ruines","Sanctuaire"]
 
 func project_point(p: Vector3) -> Vector2:
-	return Vector2(26+(size.x-52)*clampf(1.0-p.z/valley.length,0,1),120+p.x*1.93)
+	return Vector2(26+(size.x-52)*clampf(1.0-p.z/valley.length,0,1),120+clampf(p.x,-70,70)*1.39)
 
 func _draw():
 	if not valley: return
@@ -43,6 +44,9 @@ func _draw():
 	var car = project_point(vehicle)
 	draw_rect(Rect2(car-Vector2(6,6),Vector2(12,12)),Color("85c6ff"))
 	var actor = project_point(hero)
+	var active = project_point(destination)
+	draw_dashed_line(actor,active,gold,2.0,6.0)
+	draw_arc(active,17,0,TAU,32,gold,2,true)
 	draw_circle(actor,9,navy)
 	draw_circle(actor,6,Color.WHITE)
-	draw_string(font,Vector2(12,254),"● Kayro     ■ Véhicule     Départ   →   Arènes",HORIZONTAL_ALIGNMENT_CENTER,size.x-24,20,Color("d4e5ef"))
+	draw_string(font,Vector2(12,254),"● Kayro     ■ Véhicule     ◎ Objectif     → Arènes",HORIZONTAL_ALIGNMENT_CENTER,size.x-24,20,Color("d4e5ef"))
