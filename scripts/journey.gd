@@ -11,6 +11,7 @@ var g
 var story: Dictionary
 var index = 0
 var step = 0
+var collected = 0
 var hits = 0
 var started = false
 var guide = ""
@@ -28,6 +29,7 @@ var time = 0.0
 var near_item = -1
 var target: Vector3
 var next_ui = 0.0
+var route_map = preload("res://scripts/route_map.gd")
 
 func setup(game):
 	g = game
@@ -36,6 +38,7 @@ func setup(game):
 	index = record.index
 	started = record.active
 	step = record.step
+	collected = record.mask
 	hits = record.hits
 	g.journal_button.show()
 	action = g.button("",interact)
@@ -46,8 +49,8 @@ func setup(game):
 	action.set_anchors_preset(Control.PRESET_CENTER)
 	action.offset_left = -212
 	action.offset_right = 212
-	action.offset_top = 34
-	action.offset_bottom = 102
+	action.offset_top = 12
+	action.offset_bottom = 80
 	g.controls.protected_controls.append(action)
 	if index<5:
 		seal = g.box(g.world,Vector3(0,3.8,4.0),Vector3(15,8,.22),Color("192739"),true)
@@ -68,7 +71,7 @@ func current():
 	return story.quests[index]
 
 func save():
-	g.rpg.journeys[str(g.chapter)] = {"index":index,"active":started,"step":step,"hits":hits}
+	g.rpg.journeys[str(g.chapter)] = {"index":index,"active":started,"step":step,"hits":hits,"mask":collected}
 	if not g.rpg.save_profile(): g.notify("Écriture impossible • progression en mémoire",4)
 
 func signpost(parent,words,offset,color):
@@ -147,15 +150,44 @@ func rebuild():
 		var point = Node3D.new()
 		group.add_child(point)
 		point.position = Vector3(4.25*cos(a),0,4.25*sin(a))
-		var core = PrismMesh.new()
-		core.size = Vector3(.41,.89,.41)
-		g.mesh(point,core,Vector3.UP*.94,g.mat(GOLD,true))
+		# Fieldwork extends along the cleared approaches, beyond the briefing site.
+		if q.kind in ["explore","collect","escort"]:
+			var distance = [5.0,12.0,18.0][i]
+			if hub.x!=0:
+				point.position = Vector3(-signf(hub.x)*distance,0,0)
+			else:
+				point.position = Vector3((-1 if i%2 else 1)*3.1,0,-distance if i<2 else 10.0)
+			var pos = point.global_position
+			point.position.y = g.valley.height(pos.x,pos.z)-hub.y
+		var core: Mesh
+		match q.kind:
+			"signal","escort","rescue":
+				core=TorusMesh.new()
+				core.inner_radius=.31
+				core.outer_radius=.39
+				core.rings=18
+				core.ring_segments=6
+			"collect":
+				core=BoxMesh.new()
+				core.size=Vector3(.45,.32,.12)
+			_:
+				core=PrismMesh.new()
+				core.size=Vector3(.34,.72,.34)
+		var visual = g.mesh(point,core,Vector3.UP*.94,g.mat(GOLD,true))
+		visual.visibility_range_end=50
+		if q.kind in ["signal","rescue"]:
+			visual.rotation.x=PI*.5
+			g.box(point,Vector3.UP*.5,Vector3(.22,1,.22),Color("23435d"))
+			g.box(point,Vector3.UP*.98,Vector3(.16,.16,.16),MINT,false,true)
+		if q.kind=="escort": g.box(point,Vector3.UP*.44,Vector3(.08,.86,.08),MINT,false,true)
 		var title = q.item
 		if q.kind=="signal": title = "Fréquence "+str(i+1)
+		if q.kind=="escort": title += " "+str(i+1)
 		signpost(point,title,Vector3.UP*1.72,GOLD)
 		markers.append(point)
 		if q.kind=="signal": point.visible = signal_order.find(i)>=step
-		else: point.visible = i>=step
+		elif q.kind=="escort": point.visible = i>=step
+		else: point.visible = (collected & (1<<i))==0
 	if q.kind=="escort" and step>0: npc.position = markers[step-1].position
 
 func instruction():
@@ -181,7 +213,7 @@ func begin():
 func defeated():
 	step = mini(3,step+1)
 	# award_kill saves the kill and quest counter together.
-	g.rpg.journeys[str(g.chapter)] = {"index":index,"active":true,"step":step,"hits":hits}
+	g.rpg.journeys[str(g.chapter)] = {"index":index,"active":true,"step":step,"hits":hits,"mask":collected}
 
 func finish():
 	var old_hp = g.rpg.max_hp()
@@ -194,6 +226,7 @@ func finish():
 	g.refresh_rpg_meters()
 	restore_site(index)
 	index+=1
+	collected=0
 	started=false
 	step=0
 	hits=0
@@ -218,6 +251,7 @@ func interact():
 		g.notify("Attends "+q.npc+" près du repère",2)
 		return
 	markers[id].hide()
+	collected |= 1<<id
 	step+=1
 	g.score.play(5,step*2)
 	action.hide()
@@ -270,8 +304,19 @@ func tick(dt):
 		face.y=0
 		if face.length()>.02: npc.rotation.y = atan2(face.x,face.z)
 		if started and q.kind=="escort":
-			var walk = face.length()>1.1 and dist<6.0
-			if walk: npc.position += face.normalized()*minf(dt*3.1,face.length()-1.0)
+			var walk = face.length()>1.1 and dist<22.0
+			if walk:
+				var follow = markers[step].position-npc.position
+				follow.y=0
+				if follow.length()>.1:
+					var advance = minf(dt*3.1,follow.length())
+					var forward = follow.normalized()
+					if face.dot(forward)>1.0:
+						npc.position+=forward*advance
+						npc.position.y=g.valley.height(npc.global_position.x,npc.global_position.z)-hub.y
+						npc.rotation.y=atan2(forward.x,forward.z)
+					else: walk=false
+				else: walk=false
 			g.play_first_clip(npc_anim,["walk","run"] if walk else ["idle"])
 		for point in markers:
 			point.get_child(0).rotation.y+=dt*1.6
@@ -285,6 +330,9 @@ func tick(dt):
 	action.hide()
 	var walking = g.car_mode==""
 	if not started:
+		if hub.x!=0 and absf(p.z-hub.z)>9 and absf(p.x-hub.x)>11:
+			target = g.valley.point(g.valley.path_x(hub.z,signf(hub.x)),hub.z)
+			label = "Vers "+SITES[index]+" • bifurcation"
 		if walking and dist<3.2:
 			action.text = "Dialoguer  ·  "+q.npc
 			action.show()
@@ -305,6 +353,7 @@ func tick(dt):
 			action.text=VERBS[q.kind]
 			if q.kind=="signal": action.text+=" · "+str(near_item+1)
 			action.show()
+	if not walking and dist<7: label="Descendre du véhicule"
 	var diff = (target-p).rotated(Vector3.UP,-g.orbit)
 	var bearing = roundi(atan2(diff.x,-diff.z)*4/PI)
 	var arrow = ["↑","↗","→","↘","↓","↙","←","↖"][posmod(bearing,8)]
@@ -358,6 +407,14 @@ func show_page(mode):
 	if mode=="journal":
 		paragraph(col,story.title,38,GOLD)
 		paragraph(col,story.intro,24)
+		var chart = route_map.new()
+		chart.custom_minimum_size = Vector2(0,270)
+		chart.valley=g.valley
+		chart.progress=index
+		chart.hero=g.player.position
+		chart.vehicle=g.car.position
+		col.add_child(chart)
+		if index<5: paragraph(col,guide,23,GOLD)
 		for i in range(5):
 			var entry = story.quests[i]
 			col.add_child(HSeparator.new())

@@ -36,6 +36,7 @@ func run_test():
 		assert(g.player.position.z>5)
 		g.open_journal()
 		assert(not g.active and j.overlay)
+		await process_frame
 		j.close_page()
 		for i in range(5):
 			assert(j.index==i and not j.started)
@@ -64,14 +65,22 @@ func run_test():
 			for k in range(count):
 				if q.kind in ["guard","hunt"]:
 					assert(g.mobs.size()==3-k and g.mobs.front().quest)
-					g.mobs.front().hp=0
+					var foe = g.mobs.front()
+					g.player.position=foe.body.position+Vector3.BACK*1.4
+					g.facing=Vector3.FORWARD
+					for blow in range(12):
+						if foe.hp<=0: break
+						g.execute_attack("kick_right")
+						g.advance_attack_hit(2.0)
+					assert(foe.hp<=0)
 					g.update_encounters(.01)
 					j.tick(.1)
 				else:
 					var item = j.signal_order[k] if q.kind=="signal" else k
+					if chapter==0 and i==0: item=[2,0,1][k]
 					g.player.position=j.markers[item].global_position
 					if q.kind=="escort":
-						for f in range(40): j.tick(.08)
+						for f in range(80): j.tick(.08)
 					j.interact()
 				if k==0:
 					var copy = RPG.new()
@@ -86,7 +95,7 @@ func run_test():
 						g.set_physics_process(false)
 						await physics_frame
 						j=g.logbook
-						assert(j.started and j.step==1 and not j.markers[0].visible)
+						assert(j.started and j.step==1 and not j.markers[2].visible and j.markers[0].visible)
 			assert(j.index==i+1 and not g.active and j.overlay)
 			assert(g.rpg.credits>=before+12+i*3 and g.rpg.last_save_ok)
 			var balance=g.rpg.credits

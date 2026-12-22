@@ -142,7 +142,7 @@ func journey(c: int) -> Dictionary:
 	var index = clampi(int(record.get("index",0)),0,5)
 	return {"index":index, "active":index<5 and bool(record.get("active",false)),
 		"step":clampi(int(record.get("step",0)),0,3), "hits":clampi(int(record.get("hits",0)),0,9),
-		"ending":bool(record.get("ending",false))}
+		"mask":clampi(int(record.get("mask",0)),0,7), "ending":bool(record.get("ending",false))}
 
 func quest_xp(c: int, index: int) -> int:
 	return 55 + c*12 + index*10
