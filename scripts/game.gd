@@ -519,7 +519,7 @@ func build_arena_gate(n: int, z: float, accent: Color) -> Node3D:
 	return barrier
 
 func build_low_passage(accent: Color, ground: Color):
-	# Optional side passage on the first platform; main route remains open.
+	# Optional side passage at the entrance; main route remains open.
 	var center = Vector3(3.8,0,-1.7)
 	box(world,center+Vector3(0,1.48,0),Vector3(2.6,0.40,3.2),ground.lightened(0.25),true)
 	for side in [-1,1]:
@@ -534,7 +534,7 @@ func build_low_passage(accent: Color, ground: Color):
 	sign_label.pixel_size = 0.004
 	sign_label.modulate = accent.lightened(0.4)
 
-# Two optional, offline traversal routes on Noxara's first platforms.
+# Two optional traversal routes near the Martian basin.
 # Every route is entered by walking forward, without an extra button.
 func build_traversal_course(accent: Color, ground: Color):
 	var bark = Color("#594236")
@@ -758,7 +758,7 @@ func make_mob(p: Vector3,boss = false,slot = 0):
 	warning.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	warning.modulate = Color("#ffb75a")
 	warning.visible = false
-	# Restrict pursuit to the spawn platform, instead of walking into jump gaps.
+	# Keep each patrol within its stretch of the basin.
 	var arena_index = 0
 	for i in range(platforms.size()):
 		if absf(platforms[i].z-p.z) < absf(platforms[arena_index].z-p.z):

@@ -47,7 +47,10 @@ void sky() {
 		float spur = relief.g/3.5;
 		float h = max(.0,d.y);
 		float grain = texture(cloud_map,vec2(az*18.+h*.65,h*4.6)).r;
-		float exposure = mix(.58,1.16,relief.b);
+		// Combine the valley illumination profile with layered bedrock,
+		// breaking up the straight vertical bands near the skyline.
+		float stratum = texture(cloud_map,vec2(az*12.,h*25.+grain*.61)).r;
+		float exposure = mix(.72,1.03,relief.b)+.57*(stratum-.5);
 		vec3 wall = mountain*(exposure+.23*(grain-.5));
 		if(world_index==1){
 			float cap = smoothstep(.137,.184,h+.075*(grain-.55)+.05*(relief.b-.5));

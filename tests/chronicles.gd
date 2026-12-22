@@ -104,6 +104,17 @@ func run_test():
 			print("QUEST_OK ",chapter," ",q.name)
 			await process_frame
 		assert(g.rpg.artifacts.has(chapter) and not is_instance_valid(j.seal))
+		g.player.position=Vector3(0,.1,3)
+		j.refresh_navigation()
+		assert(j.navigator.order=="Suis le sentier" and j.target.z==-15)
+		g.open_journal()
+		await process_frame
+		var required = g.CHAPTERS[chapter][4]+"   ·   Niveau "+str((chapter+1)*100)
+		var matches = 0
+		for label in j.overlay.find_children("*","Label",true,false):
+			if label.text.ends_with(required): matches+=1
+		assert(matches==1)
+		j.close_page()
 		g.player.position=Vector3(0,.1,-30)
 		g.update_encounters(.01)
 		assert(g.wave==1 and g.mobs.size()==4)
