@@ -1,7 +1,7 @@
 extends RefCounted
 
 var c = 0
-var length = 180.0
+var length: float = 180.0
 var rng = RandomNumberGenerator.new()
 var ground
 var stone
@@ -15,6 +15,7 @@ var batches = {}
 var shapes = {}
 var movers = []
 var plane
+var leviathan
 var eco = false
 var trail
 var bounds_x = 56
@@ -88,24 +89,31 @@ func init(g):
 	g.update_camera(1)
 	g.notify(ZONES[c]+" · 3 caches à découvrir",5)
 
-func split(z):
+func split(z: float):
 	return smoothstep(.08,.38,z/length)*(1.0-smoothstep(.61,.91,z/length))
 
 func path_x(z,side):
-	return split(z)*(side*(15+4*sin(z*.049+c)) + 3*sin(z*.08+c))
+	return split(z)*(side*(17+3.3*sin(z*.049+c)) + 2.3*sin(z*.08+c))
 
 func distance_path(x,z):
 	return minf(absf(x-path_x(z,-1)),absf(x-path_x(z,1)))
 
-func height(x,z):
+func height(x: float,z: float):
 	var t = z/length
 	var hill = smoothstep(7,29,z)*(1.0-smoothstep(length-28,length-15,z))
 	var away = smoothstep(3,20,distance_path(x,z))
-	var lake = (1.0-smoothstep(3,10,absf(x)))*smoothstep(.31,.43,t)*(1.0-smoothstep(.55,.67,t))
-	var base = sin(t*TAU*1.6+c)*2.8+2.9+1.9*sin(z*.043+.09*x)
+	var lake = (1.0-smoothstep(2,8,absf(x)))*smoothstep(.31,.43,t)*(1.0-smoothstep(.55,.67,t))
+	var base = sin(t*TAU*1.6+c)*2.1+2.9+1.35*sin(z*.043+.04*x)
 	var y = hill*(base+height_noise.get_noise_2d(x,z)*away*6.7+away*3)
 	y += 13*smoothstep(42,56,absf(x))+9*smoothstep(length-5,length+9,z)
-	return lerpf(y,-2.35,lake)
+	var slope = lerpf(y,-2.35,lake)
+	# Grade both bridge approaches to the same level, without curbs.
+	if absf(z-length*.49)<11 and absf(x)<21:
+		var mid = length*.49
+		var level = sin(.49*TAU*1.6+c)*2.1+2.9+1.35*sin(mid*.043)
+		var land = smoothstep(5,9,absf(x))*(1.0-smoothstep(11,21,absf(x)))
+		slope = lerpf(slope,level,land*(1.0-smoothstep(2,11,absf(z-mid))))
+	return slope
 
 func point(x,z):
 	return Vector3(x,height(x,z),z)
@@ -142,10 +150,10 @@ func build_land(g):
 	drift.tween_property(surface,"uv1_offset",Vector3.ZERO,0)
 	# A raised stone shortcut links the two trails across the basin.
 	var mid = length*.49
-	var top = maxf(height(-10,mid),height(10,mid))+.35
-	for i in range(-12,13):
-		var y = top if abs(i)<=5 else lerpf(top,height(sign(i)*24,mid),float(abs(i)-5)/7)
-		var block = g.box(root,Vector3(i*2,y-.5,mid),Vector3(2.01,1,4),Color.WHITE,true)
+	var top = (height(-10,mid)+height(10,mid))*.5
+	for i in range(-5,6):
+		var y = top
+		var block = g.box(root,Vector3(i*2,y-.52,mid),Vector3(2.01,1,4),Color.WHITE,true)
 		block.get_child(0).material_override = wall
 		if i%2==0:
 			g.box(root,Vector3(i*2,y-5,mid),Vector3(1.5,9,3.8),Color.WHITE).get_child(0).material_override = wall
@@ -210,17 +218,21 @@ func decorate(g):
 	var grass = cluster(g,false)
 	var brick = BoxMesh.new()
 	brick.material = wall
+	var saved_seed = rng.state
+	var ridge = peak()
+	rng.state = saved_seed
 	for i in range(130):
 		var a = TAU*i/130
 		var radius = rng.randf_range(103,178)
 		var pos = Vector3(sin(a)*radius,-12,cos(a)*(radius+65)+length*.5)
 		var h = rng.randf_range(25,94)
-		batch("ridge",rock,pos,Vector3(42,h*2,39),Vector3(.1,a,rng.randf_range(-.38,.38)))
+		batch("ridge",ridge,pos,Vector3(42,h*2,39),Vector3(.1,a,rng.randf_range(-.38,.38)))
 	for i in range(250 if eco else 570):
 		var x = rng.randf_range(-53,53)
 		var z = rng.randf_range(11,length-13)
 		var d = distance_path(x,z)
-		if d<5 or absf(z-length*.49)<4 or absf(x)<7: continue
+		if d<6 or absf(z-length*.49)<4 or absf(x)<7: continue
+		if absf(x)>28 and absf(x)<43 and absf(fposmod(z/length-.26+.115,.23)-.115)<.024: continue
 		var p = point(x,z)
 		var h = rng.randf_range(1.2,5.9)
 		var tree = i%3==0 and (c not in [2,5,6,8] or i%12==0)
@@ -256,8 +268,8 @@ func decorate(g):
 	for t in [.14,.39,.69,.88]:
 		var z = t*length
 		for side in [-1,1]:
-			if t==.88 and side==1: continue
-			var x = path_x(z,side)
+			if (t==.88 or t==.14) and side==1: continue
+			var x = 0 if (t==.14 or t==.88) else path_x(z,side)
 			var p = point(x,z)
 			for s in [-1,1]:
 				var column = g.box(root,p+Vector3(s*4,2,z*0),Vector3(1.36,8,1.87),Color.WHITE,true)
@@ -288,6 +300,15 @@ func populate(g):
 		var h = {"Renard":.66,"Lapin":.38,"Chevreuil":1.55,"Herisson":.29,"ecureuil":.32,"triceraptor":3.45,"Blaireau":.54,"Sanglier":1.12,"Lynx":.89,"Ourson":.93}[key]
 		g.normalize_visual(model,h)
 		movers.append({"node":actor,"anim":g.find_anim(model),"home":actor.position,"phase":i*2.8,"panic":0.0,"key":key})
+	if c==4:
+		leviathan = Node3D.new()
+		root.add_child(leviathan)
+		var swimmer = load("res://assets/characters/bosses/variants/boss_05_leviathor_variante_25d_anime.glb").instantiate()
+		leviathan.add_child(swimmer)
+		g.normalize_visual(swimmer,2.4)
+		var clips = g.find_anim(swimmer)
+		clips.get_animation("swim").loop_mode = Animation.LOOP_LINEAR
+		clips.play("swim")
 	if c in [0,2,3,5,8,9]:
 		plane = Node3D.new()
 		root.add_child(plane)
@@ -305,6 +326,10 @@ func tick(g,dt):
 		root.visible = false
 		return
 	root.visible = true
+	if leviathan:
+		var t = g.elapsed*.45
+		leviathan.position = Vector3(sin(t)*2,-1.62+.44*sin(3*t),length*.43+7*cos(t))
+		leviathan.rotation.y = atan2(2*cos(t),-7*sin(t))
 	if plane:
 		var theta = g.elapsed*.26
 		plane.position = Vector3(80*sin(theta),28+6*cos(theta*2),length*.52+92*cos(theta))
@@ -348,3 +373,28 @@ func tick(g,dt):
 		stage = 2
 		g.checkpoint = Vector3(0,.35,3)
 		g.notify(g.Realm.GOALS[c]+" · Traverse les anneaux",3)
+
+# Radial mountain ridges with a broken snowline, shared between instances.
+func peak():
+	var st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in range(10):
+		var h = row/9.0
+		for i in range(18):
+			var a = TAU*i/18
+			var r = (.55-h*.48)*rng.randf_range(.73,1.19)
+			var pos = Vector3(cos(a)*r+.09*h,h*.64-.11+rng.randf_range(-.047,.047),sin(a)*r)
+			st.set_color(Color("747772").lerp(Color("e0e6ea"),smoothstep(.64,.99,h+rng.randf_range(-.12,.1))))
+			st.add_vertex(pos)
+			if row>0:
+				var k = row*18+i
+				var j = row*18+(i+1)%18
+				for v in [k-18,j-18,k,k,j-18,j]: st.add_index(v)
+	for i in range(1,17):
+		for v in [162,162+i,163+i]: st.add_index(v)
+	st.generate_normals()
+	var mat = stone.duplicate()
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	return st.commit()

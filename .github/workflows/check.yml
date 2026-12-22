@@ -114,3 +114,10 @@ jobs:
           timeout 90 godot --headless --fixed-fps 60 --script tests/powers.gd 2>&1 | tee /tmp/powers.log
           grep -q VARKHAN_SHIELD_OK /tmp/powers.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/powers.log
+      - name: Follow both routes through each valley
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 300 godot --headless --fixed-fps 60 --script tests/trails.gd 2>&1 | tee /tmp/trails.log
+          test "$(grep -c TRAIL /tmp/trails.log)" -eq 20
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/trails.log

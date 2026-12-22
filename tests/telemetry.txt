@@ -1,0 +1,15 @@
+
+# QA branch only. Launch a real world from the menu without display-dependent taps.
+func _qa_android():
+	if not OS.has_feature("android"): return
+	await get_tree().create_timer(2.0).timeout
+	expedition(0)
+	for i in range(3):
+		await get_tree().create_timer(3.0).timeout
+		var t = Time.get_ticks_msec()
+		var frames = Engine.get_frames_drawn()
+		move_touch = Vector2(0,-.8)
+		await get_tree().create_timer(5.0).timeout
+		move_touch = Vector2.ZERO
+		print("KAYRO_METRICS view=",perspective," fps=",1000.0*(Engine.get_frames_drawn()-frames)/maxi(1,Time.get_ticks_msec()-t)," position=",player.position," floor=",player.is_on_floor()," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," objects=",Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+		cycle_view()

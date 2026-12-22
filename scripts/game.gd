@@ -1039,6 +1039,9 @@ func refresh_combat_hud():
 	elif wave in [1,2,3] and not mobs.is_empty():
 		hud.text = "VIE %d · VAGUE %d/3 · ENNEMIS %d" % [maxi(hp,0),wave,mobs.size()]
 	else:
+		if valley and player.position.z>6:
+			hud.text = "VIE %d · RELIQUES %d/3 · ARCHES %d m" % [maxi(hp,0),valley.found,roundi(player.position.z-6)]
+			return
 		hud.text = "VIE %d · VAGUE %d/3 · FRAGMENT %d/1" % [maxi(hp,0),mini(wave,3),shards]
 
 func spawn_wave(n: int,z: float,count: int):
@@ -1361,6 +1364,7 @@ func build_test_car(accent: Color):
 	var id = ["Orion","Basalte","Rivage","Horizon","Basalte","Basalte","Atlas","Orion","Atlas","Horizon"][chapter]
 	var model = load(MODELS[id]).instantiate()
 	car.add_child(model)
+	model.rotation.y = PI*.5
 	var bounds = model_bounds(car,car)
 	var factor = 3.08/maxf(bounds.size.x,bounds.size.z)
 	model.scale *= factor
@@ -1371,7 +1375,7 @@ func build_test_car(accent: Color):
 		wheels.play("Roues")
 		wheels.speed_scale = 0
 	car_shape = BoxShape3D.new()
-	car_shape.size = Vector3(1.65,1.65,2.48)
+	car_shape.size = Vector3(1.55,1.35,3.04)
 
 func near_test_car() -> bool:
 	return is_instance_valid(car) and player.is_on_floor() and player.position.distance_to(car.position) < 1.95 and traversal.is_empty()

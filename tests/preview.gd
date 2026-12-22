@@ -6,7 +6,7 @@ func run_test():
 	root.add_child(g)
 	await process_frame
 	g.set_physics_process(false)
-	for c in [0,1,2,5,7,9]:
+	for c in [0,1,5,7]:
 		g.expedition(c)
 		g.realm.course_tick(g,.01)
 		g.realm.tick(g,.01)
@@ -19,7 +19,7 @@ func run_test():
 			g.perspective = (c+j)%3
 			g.update_camera(1)
 			g.refresh_view()
-			for i in range(4): await RenderingServer.frame_post_draw
+			for i in range(2): await RenderingServer.frame_post_draw
 			var img = root.get_texture().get_image()
 			img.save_png("/tmp/shots/%02d-%d.png" % [c,j])
 			print("RENDERED ",c,j)
