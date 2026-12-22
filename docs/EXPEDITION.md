@@ -1,6 +1,6 @@
-# KAYRO 0.1.15 • Expédition
+# KAYRO 0.1.16 • Expédition
 
-Depuis Jouer, Chapitres ou Monde suivant, chaque arrivée commence près d’un véhicule, en amont du parcours de combat. Deux pistes contournent le bassin. Un pont les relie. Les arches signalent la direction des arènes. Dans chaque vallée, trois reliques hors piste rapportent chacune jusqu’à 25 PV et deux points de dégâts au corps à corps pour la durée du chapitre. Les anneaux du parcours d’origine restent accessibles.
+Depuis Jouer, Chapitres ou Monde suivant, chaque arrivée commence près d’un véhicule, en amont du parcours de combat. Deux pistes contournent le bassin. Un pont les relie. Un gué permet de poursuivre tout droit en passant par le milieu du pont. Les arches signalent la direction des arènes. Dans chaque vallée, trois reliques hors piste rapportent chacune jusqu’à 25 PV et deux points de dégâts au corps à corps pour la durée du chapitre. Les anneaux du parcours d’origine restent accessibles.
 
 ## Commandes
 
@@ -31,7 +31,7 @@ Les longueurs décrivent l’étendue longitudinale paramétrée. Le départ est
 
 Utiliser un dossier de travail propre. Exécuter `node tools/unpack.cjs` avec Node 20 et `sh tools/prepare.sh` avant d’ouvrir Godot. Le premier outil reconstruit localement les tampons de 14 modèles Meshopt et conserve les clips. Il réécrit les fichiers de travail. Ne pas ajouter ces copies décompressées au dépôt. Les versions originales sont conservées sur les branches assets et dans Git. Le décodeur Meshoptimizer 0.23 est distribué sous licence MIT dans tools/meshopt. Les crédits des matériaux se trouvent dans assets/nature/README.md.
 
-Les tests expedition.gd et trails.gd contrôlent les trois vues, les ressources, les collisions, les reliques, l’intervention de Néox et les deux pistes des dix chapitres. Le second contrôle déplace la capsule du personnage sur les chemins via le moteur physique. Il ne reproduit pas une partie complète au doigt. Les scénarios Android et OpenGL expérimentaux sont isolés sur la branche qa/expedition.
+Les tests expedition.gd et trails.gd contrôlent les trois vues, les ressources, les collisions, les reliques, l’intervention de Néox et les deux pistes et le gué des dix chapitres. Le second contrôle déplace la capsule du personnage sur les chemins via le moteur physique. Il ne reproduit pas une partie complète au doigt. Les scénarios Android et OpenGL expérimentaux sont isolés sur la branche qa/expedition.
 
 ## Registre des 27 GLB ajoutés
 

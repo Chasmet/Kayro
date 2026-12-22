@@ -404,6 +404,11 @@ func start_chapter(index: int):
 	add_child(world)
 	build_world()
 	realm.build_course(self,CHAPTERS[chapter][2])
+	# Keep distant arena geometry out of the valley render passes.
+	for item in world.find_children("*","MeshInstance3D",true,false):
+		if is_instance_valid(car) and car.is_ancestor_of(item): continue
+		if realm.backdrop.is_ancestor_of(item): continue
+		item.visibility_range_end = 63 if economy else 89
 	build_player()
 	scout = preload("res://scripts/scout.gd").new()
 	scout.init(self)

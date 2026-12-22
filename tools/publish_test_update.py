@@ -1,4 +1,4 @@
-"""Publish the explicitly approved 0.1.15 test update, only if signing matches 0.1.14."""
+"""Publish the explicitly approved 0.1.16 test update, only if signing matches 0.1.15."""
 import hashlib
 import io
 import time
@@ -12,9 +12,9 @@ import urllib.error
 import zipfile
 
 API = "https://api.github.com/repos/Chasmet/Kayro"
-TAG = "v0.1.15"
+TAG = "v0.1.16"
 APK = pathlib.Path("build/KAYRO-debug.apk")
-BASE_ARTIFACT = 16896183240
+BASE_ARTIFACT = 17526859015
 TOKEN = os.environ["GH_TOKEN"]
 HEAD = os.environ["GITHUB_SHA"]
 
@@ -50,7 +50,7 @@ def main():
         old.write_bytes(z.read(names[0]))
     if signer(old) != signer(APK):
         raise RuntimeError("Signing mismatch: not publishing an incompatible update")
-    print("Signing certificate matches installed test version 0.1.14.")
+    print("Signing certificate matches installed test version 0.1.15.")
     try:
         existing = json.loads(api(API + "/releases/tags/" + TAG))
     except urllib.error.HTTPError as ex:
@@ -64,8 +64,8 @@ def main():
         raise RuntimeError("Existing incomplete release: inspect before retrying")
     release = json.loads(api(API + "/releases", json.dumps({
         "tag_name": TAG, "target_commitish": HEAD,
-        "name": "KAYRO 0.1.15 — Version de test Android",
-        "body": "Expédition • dix vallées, embranchements et reliques, faune, véhicules, ennemis, Néox autonome, vues première personne et éloignée. Glisse au centre pour regarder autour de toi.",
+        "name": "KAYRO 0.1.16 — Version de test Android",
+        "body": "Expédition • dix vallées, embranchements et reliques, faune, véhicules, ennemis, Néox autonome, vues première personne et éloignée. Gué central, visibilité des arènes optimisée et ombres allégées. Glisse au centre pour regarder autour de toi.",
         "draft": True, "prerelease": False
     }).encode(), "POST"))
     upload = release["upload_url"].split("{")[0] + "?name=KAYRO.apk"
