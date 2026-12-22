@@ -320,7 +320,8 @@ func grove(p):
 	for i in range(46 if v.eco else 78):
 		var x = rng.randf_range(8,47)*side
 		var z = p.z + rng.randf_range(-32,32)
-		if absf(z-p.z)<5.4 or Vector2(x-p.x,z-p.z).length()<8: continue
+		# Leave a clear camera orbit around dialogues, even on the tall antenna field.
+		if absf(z-p.z)<5.4 or Vector2(x-p.x,z-p.z).length()<13.5: continue
 		if v.distance_path(x,z)<4.4 or v.crossroads(x,z)<4.5: continue
 		var base = v.point(x,z)-Vector3.UP*.37
 		var h = rng.randf_range(5.4,12.5)

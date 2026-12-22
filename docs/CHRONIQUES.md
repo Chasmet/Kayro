@@ -1,4 +1,4 @@
-# KAYRO 0.1.19 • Les dix planètes
+# KAYRO 0.1.20 • Les dix planètes
 
 À minuit, Noxara perd une minute. Le courrier d’un paquebot disparu arrive encore chaud. Kayro et Néox remontent la piste à travers dix mondes pour découvrir à qui profitent toutes ces minutes volées.
 

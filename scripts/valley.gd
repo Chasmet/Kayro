@@ -232,7 +232,12 @@ func build_land(g):
 				var v = vertices[i]
 				st.set_normal(along.cross(across).normalized())
 				st.set_uv(Vector2(v.x,v.z)*.25)
-				st.set_color(colors[i])
+				# Bake shallow concavities into vertex alpha without a screen-space pass.
+				var shade = colors[i]
+				if col>=3 and row>=3 and col+3<stride and row+3<rows:
+					var rims = vertices[i-3].y + vertices[i+3].y + vertices[i-stride*3].y + vertices[i+stride*3].y
+					shade.a = 1.0-clampf((rims-4*v.y)*.048,.0,.36)
+				st.set_color(shade)
 				st.add_vertex(v)
 				if row>start and col>0:
 					var k = i-start*stride

@@ -59,7 +59,7 @@ func apply(g,env,sky):
 	var yaw = [-48,52,-29,67,-63,31,-44,58,-33,17][i]
 	var elevation = [28,44,58,35,54,30,26,38,33,45][i]
 	lights[0].rotation_degrees = Vector3(-elevation,yaw,0)
-	lights[0].light_energy = limits[1]
+	lights[0].light_energy = limits[1]*(.87 if i in [0,2,4,5,9] else 1.)
 	lights[0].light_color = Color(p[3])
 	lights[1].rotation_degrees = Vector3(-16,yaw+167,0)
 	lights[1].light_color = Color(p[2])
