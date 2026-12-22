@@ -3,6 +3,7 @@ import argparse
 import concurrent.futures
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -11,7 +12,7 @@ from pathlib import Path
 from voice_catalog import ROOT, TEXT, LANGUAGES, build
 
 OUT = ROOT / "assets/voice_audio"
-VOICES = {"fr": "fr-fr", "en": "en-gb", "es": "es", "ja": "ja", "zh": "cmn", "ar": "ar", "ko": "ko"}
+VOICES = {"fr": "fr-fr", "en": "en-gb", "es": "es", "ja": "ja", "zh": "cmn-latn-pinyin", "ar": "ar", "ko": "ko"}
 FEMALE = {"Sila","Amba","Lume","Esra","Tali","Mika","Nima","Maïa","Yane","Ola","Avi","Ume"}
 def profile(role, key):
     if role == "Kayro": return "m2", 44, 158
@@ -44,7 +45,13 @@ def main():
     args = parser.parse_args()
     catalog = build()
     assert json.loads((TEXT/"catalog.json").read_text(encoding="utf-8"))==catalog
-    jobs=[(code,key,value,catalog["speakers"][key]) for code in LANGUAGES for key,value in catalog["languages"][code].items()]
+    # eSpeak Japanese cannot read kanji, so use a separate phonetic reading
+    # (generated from the same Japanese script). Keep the original text for subtitles
+    # and native TTS. The Mandarin pinyin-aware voice also pronounces Hanzi correctly.
+    ja_readings = json.loads((TEXT/"ja_pronunciation.json").read_text(encoding="utf-8"))
+    assert set(ja_readings)==set(catalog["languages"]["ja"])
+    assert all(v and not re.search(r"[\u3400-\u9fff\uf900-\ufaff]",v) for v in ja_readings.values())
+    jobs=[(code,key,ja_readings[key] if code=="ja" else value,catalog["speakers"][key]) for code in LANGUAGES for key,value in catalog["languages"][code].items()]
     if not args.check_only:
         for tool in ("espeak-ng","ffmpeg"):
             if not shutil.which(tool): raise SystemExit("Install "+tool+" before rendering")

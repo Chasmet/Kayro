@@ -72,7 +72,7 @@ jobs:
         id: voice-bank
         with:
           path: assets/voice_audio
-          key: kayro-voice-bank-v1-${{ hashFiles('assets/voice_text/catalog.json', 'tools/generate_voices.py') }}
+          key: kayro-voice-bank-v2-${{ hashFiles('assets/voice_text/catalog.json', 'assets/voice_text/ja_pronunciation.json', 'tools/generate_voices.py') }}
       - name: Render and authenticate all offline dialogue clips
         shell: bash
         run: |
