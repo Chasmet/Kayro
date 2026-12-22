@@ -1,5 +1,7 @@
 extends Control
 
+signal look(delta: Vector2)
+var look_id = -1
 signal move_changed(value: Vector2)
 signal action_pressed(action: String)
 const RADIUS = 82.0
@@ -166,9 +168,15 @@ func handle_press(id: int, pos: Vector2) -> bool:
 					action_pressed.emit(action)
 			queue_redraw()
 			return true
+	if pos.y>205 and pos.y<size.y-455 and look_id==-1:
+		look_id = id
+		return true
 	return false
 
 func handle_release(id: int) -> bool:
+	if id == look_id:
+		look_id = -1
+		return true
 	if id == stick_id:
 		stick_id = -1
 		knob = Vector2.ZERO
@@ -186,6 +194,9 @@ func _input(event):
 	if event is InputEventScreenTouch:
 		var pos = get_global_transform_with_canvas().affine_inverse()*event.position
 		handled = handle_press(event.index,pos) if event.pressed else handle_release(event.index)
+	elif event is InputEventScreenDrag and event.index==look_id:
+		look.emit(event.relative)
+		handled = true
 	elif event is InputEventScreenDrag and event.index == stick_id:
 		update_stick(get_global_transform_with_canvas().affine_inverse()*event.position)
 		handled = true
@@ -193,6 +204,9 @@ func _input(event):
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			var pos = get_global_transform_with_canvas().affine_inverse()*event.position
 			handled = handle_press(1000,pos) if event.pressed else handle_release(1000)
+		elif event is InputEventMouseMotion and look_id==1000:
+			look.emit(event.relative)
+			handled = true
 		elif event is InputEventMouseMotion and stick_id == 1000:
 			update_stick(get_global_transform_with_canvas().affine_inverse()*event.position)
 			handled = true
@@ -201,6 +215,7 @@ func _input(event):
 func _notification(what):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		stick_id = -1
+		look_id = -1
 		action_ids.clear()
 		knob = Vector2.ZERO
 		move_changed.emit(Vector2.ZERO)

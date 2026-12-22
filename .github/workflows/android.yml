@@ -12,6 +12,9 @@ jobs:
     container: barichello/godot-ci:4.3
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/github-script@v7
+        with:
+          script: await require(process.env.GITHUB_WORKSPACE + '/tools/unpack.cjs')()
       - name: Extract original chapter models
         run: sh tools/prepare.sh
       - name: Configure export templates and Android SDK
@@ -37,6 +40,13 @@ jobs:
           mkdir -p build
       - name: Import
         run: godot --headless --editor --path . --import
+      - name: Verify expeditions
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 210 godot --headless --fixed-fps 60 --script tests/expedition.gd 2>&1 | tee /tmp/valley.log
+          test "$(grep -c EXPEDITION_OK /tmp/valley.log)" -eq 10
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/valley.log
       - name: Verify ten bosses, patterns and rewards
         shell: bash
         run: |
@@ -124,11 +134,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.14
+      - name: Publish compatible test update v0.1.15
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.14"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.15"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py

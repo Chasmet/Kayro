@@ -105,6 +105,42 @@ var economy = false
 var score = preload("res://scripts/score.gd").new()
 
 
+const MODELS = {
+  "Accord": "res://assets/characters/enemies/KAYRO_06_Accord_Faille-anime-compresse.glb",
+  "Contre": "res://assets/characters/enemies/KAYRO_07_Contre_Pic-anime-compresse.glb",
+  "Porte": "res://assets/characters/enemies/KAYRO_09_Porte_Echasse-anime-compresse.glb",
+  "Maree": "res://assets/characters/enemies/KAYRO_10_Maree_Cubique-anime-compresse.glb",
+  "EclatVide": "res://assets/characters/enemies/KAYRO_Ennemi_EclatVide-anime-compresse.glb",
+  "FaimPlis": "res://assets/characters/enemies/KAYRO_Ennemi_FaimPlis-anime-compresse.glb",
+  "NacreCreuse": "res://assets/characters/enemies/KAYRO_Ennemi_NacreCreuse-anime-compresse.glb",
+  "Vitrail": "res://assets/characters/enemies/KAYRO_Ennemi_Vitrail-anime-compresse.glb",
+  "vorthex": "res://assets/characters/enemies/ennemi_02_vorthex_seigneur_du_neant_anime_compresse.glb",
+  "Orion": "res://assets/props/vehicles/KAYRO_01_Coupe_Orion.glb",
+  "Jet": "res://assets/props/vehicles/KAYRO_01_Jet_Alcyon.glb",
+  "Basalte": "res://assets/props/vehicles/KAYRO_02_4x4_Basalte.glb",
+  "Sirocco": "res://assets/props/vehicles/KAYRO_02_Biturbopropulseur_Sirocco.glb",
+  "Rivage": "res://assets/props/vehicles/KAYRO_03_Pickup_Rivage.glb",
+  "Horizon": "res://assets/props/vehicles/KAYRO_04_Fourgon_Horizon.glb",
+  "Atlas": "res://assets/props/vehicles/KAYRO_05_Depanneuse_Atlas.glb",
+  "Blaireau": "res://assets/wildlife/ambient/KAYRO_Blaireau-anime-compresse.glb",
+  "Chevreuil": "res://assets/wildlife/ambient/KAYRO_Chevreuil-anime-compresse.glb",
+  "Herisson": "res://assets/wildlife/ambient/KAYRO_Herisson-anime.glb",
+  "Lapin": "res://assets/wildlife/ambient/KAYRO_Lapin-anime.glb",
+  "Lynx": "res://assets/wildlife/ambient/KAYRO_Lynx-anime-compresse.glb",
+  "Renard": "res://assets/wildlife/ambient/KAYRO_Renard-anime.glb",
+  "Sanglier": "res://assets/wildlife/ambient/KAYRO_Sanglier-anime-compresse.glb",
+  "Ourson": "res://assets/wildlife/ambient/Ourson-anime.glb",
+  "ecureuil": "res://assets/wildlife/ambient/ecureuil_sauvage.glb",
+  "triceraptor": "res://assets/wildlife/prehistoric/triceraptor.glb"
+}
+const PATROLS = [["Contre","Porte"],["FaimPlis","Vitrail"],["Accord","Contre"],["Porte","vorthex"],["NacreCreuse","Maree"],["Vitrail","Porte"],["Contre","Maree"],["EclatVide","Accord"],["Porte","vorthex"],["FaimPlis","EclatVide"]]
+var valley
+var scout
+var perspective = 0
+var orbit = 0.0
+var pitch = -.15
+var wheels
+var view_button
 func _ready():
 	add_child(score)
 	updates = UpdateService.new()
@@ -129,6 +165,11 @@ func clear_game():
 	active = false
 	score.intensity = 0
 	realm = null
+	valley = null
+	scout = null
+	wheels = null
+	orbit = 0
+	pitch = -.15
 	update_status = null
 	update_check_button = null
 	update_download_button = null
@@ -245,7 +286,7 @@ func show_menu():
 	column.add_child(title)
 	column.add_child(text_label("LES FRAGMENTS DE L'INFINI", 28))
 	column.add_child(text_label("DIX MONDES • UNE AVENTURE", 22))
-	column.add_child(button("JOUER  ›", func(): start_chapter(unlocked)))
+	column.add_child(button("JOUER  ›", func(): expedition(unlocked)))
 	column.add_child(button("CHAPITRES", func(): show_chapters()))
 	column.add_child(button("RÉGLAGES", show_settings))
 	column.add_child(button("COMMANDES", func(): show_help()))
@@ -293,7 +334,7 @@ func show_chapters():
 	scroll.add_child(col)
 	col.add_child(text_label("LES DIX MONDES", 40))
 	for i in range(CHAPTERS.size()):
-		var b = button("%02d  ·  %s   /   %s" % [i+1, CHAPTERS[i][0],CHAPTERS[i][4]], start_chapter.bind(i))
+		var b = button("%02d  ·  %s   /   %s" % [i+1, CHAPTERS[i][0],CHAPTERS[i][4]], expedition.bind(i))
 		b.add_theme_font_size_override("font_size",24)
 		b.disabled = i > unlocked
 		col.add_child(b)
@@ -332,6 +373,16 @@ func box(parent: Node3D, position: Vector3, size: Vector3, color: Color, solid =
 		node.add_child(col)
 	return node
 
+func expedition(index: int):
+	start_chapter(index)
+	valley = preload("res://scripts/valley.gd").new()
+	valley.init(self)
+	valley.populate(self)
+	scout.body.position = player.position+Vector3(1,.4,1)
+	scout.plan = 0
+	scout.goal = scout.body.position
+	update_camera(1)
+
 func start_chapter(index: int):
 	clear_game()
 	chapter = clampi(index,0,9)
@@ -353,6 +404,8 @@ func start_chapter(index: int):
 	build_world()
 	realm.build_course(self,CHAPTERS[chapter][2])
 	build_player()
+	scout = preload("res://scripts/scout.gd").new()
+	scout.init(self)
 	build_hud()
 	active = true
 	notify(Realm.GOALS[chapter]+" · Traverse les 3 anneaux", 4.0)
@@ -645,8 +698,21 @@ func make_mob(p: Vector3,boss = false):
 	b.collision_layer = 4
 	b.collision_mask = 1
 	var guardian = Guardian.new() if boss else null
-	var v = guardian.build(self,b) if boss else attach_model(b,enemy_scene,Color("#df7040"))
-	if not boss: normalize_visual(v,1.8)
+	var resource = enemy_scene
+	if not boss and (chapter>0 or wave>1):
+		var id = PATROLS[chapter][(maxi(1,wave)-1)%2]
+		resource = load(MODELS[id])
+	var v = guardian.build(self,b) if boss else attach_model(b,resource,Color("#df7040"))
+	if not boss:
+		normalize_visual(v,1.8)
+		var clips = find_anim(v)
+		if clips:
+			for alias in ["run","attack_melee"]:
+				if clips.has_animation(alias): continue
+				for alt in (["slither","sidestep","swim","walk"] if alias=="run" else ["pinch","coil_up","bite"]):
+					if clips.has_animation(alt):
+						clips.get_animation_library("").add_animation(alias,clips.get_animation(alt).duplicate())
+						break
 	var warning = Label3D.new()
 	b.add_child(warning)
 	warning.position.y = Guardian.HEIGHT[chapter]+.4 if boss else 2.0
@@ -668,7 +734,7 @@ func make_mob(p: Vector3,boss = false):
 	mobs.append({"guardian":guardian,"body":b,"visual":v,"anim":find_anim(v),"hp":180 if boss else 35,"boss":boss,"cooldown":1.0,
 		"spawn":p,"bounds":Rect2(-half_width+margin,center_z-half_length+margin,2.0*(half_width-margin),2.0*(half_length-margin)),
 		"windup":0.0,"strike_direction":Vector3.FORWARD,"warning":warning})
-	
+
 func notify(value: String, seconds = 2.0):
 	message.text = value
 	notice_timer = seconds
@@ -713,11 +779,31 @@ func build_hud():
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	controls.move_changed.connect(func(value): move_touch = value)
 	controls.action_pressed.connect(on_foot_action)
+	controls.look.connect(func(delta):
+		orbit = wrapf(orbit-delta.x*.005,-PI,PI)
+		pitch = clampf(pitch-delta.y*.003,-.91,.54))
+	view_button = button("",cycle_view)
+	view_button.add_theme_font_size_override("font_size",19)
+	view_button.custom_minimum_size = Vector2(158,55)
+	view_button.position = Vector2(15,138)
+	root.add_child(view_button)
+	refresh_view()
+
+func refresh_view():
+	view_button.text = ["VUE · SUIVI","VUE · 1re P.","VUE · LARGE"][perspective]
+
+func cycle_view():
+	perspective = (perspective+1)%3
+	refresh_view()
+	update_camera(1)
+	notify(["Caméra de suivi","Première personne","Troisième personne éloignée"][perspective],1.4)
 
 func _physics_process(delta):
 	if not active:
 		return
 	elapsed += delta
+	if valley: valley.tick(self,delta)
+	scout.tick(self,delta)
 	realm.tick(self,delta)
 	realm.course_tick(self,delta)
 	score.intensity = 0 if mobs.is_empty() else (2 if wave == 4 else 1)
@@ -731,7 +817,7 @@ func _physics_process(delta):
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): direction.y += 1
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1
-	direction = direction.limit_length(1)
+	direction = direction.limit_length(1).rotated(-orbit)
 	if update_test_car(delta,direction):
 		update_camera(delta)
 		update_encounters(delta)
@@ -785,12 +871,6 @@ func _physics_process(delta):
 		else:
 			play_clip(anim,"idle")
 	player.move_and_slide()
-	if is_instance_valid(companion):
-		var follow = player.position - facing * 1.4 + Vector3(0.7,companion_floor_offset,0)
-		var distance = companion.position.distance_to(follow)
-		companion.position = companion.position.move_toward(follow, delta * 8.0)
-		companion.rotation.y = visual.rotation.y
-		play_clip(companion_anim,"run" if distance > 0.2 else "idle")
 	if player.position.y < -10:
 		player.position = checkpoint
 		player.velocity = Vector3.ZERO
@@ -801,6 +881,14 @@ func _physics_process(delta):
 		recover()
 
 func recover():
+	if valley and wave == 0:
+		if car_mode!="": leave_test_car(checkpoint,true)
+		hp = 100
+		invuln = 2
+		player.position = checkpoint
+		player.velocity = Vector3.ZERO
+		cancel_attack()
+		return
 	if wave == 0 or car_mode != "":
 		start_chapter(chapter)
 		return
@@ -824,6 +912,7 @@ func _unhandled_key_input(event):
 		match event.physical_keycode:
 			KEY_SPACE: on_foot_action("jump")
 			KEY_F: on_foot_action("punch_right")
+			KEY_V: cycle_view()
 			KEY_R: on_foot_action("power")
 			KEY_C: on_foot_action("crouch_off" if crouching else "crouch_on")
 			KEY_SHIFT: on_foot_action("dodge")
@@ -983,7 +1072,7 @@ func finish_chapter():
 	col.add_child(text_label("FRAGMENT RÉCUPÉRÉ",32))
 	col.add_child(text_label(Realm.REWARDS[chapter]+" · %d/3" % realm.collected,23))
 	if chapter < 9:
-		col.add_child(button("MONDE SUIVANT",start_chapter.bind(chapter+1)))
+		col.add_child(button("MONDE SUIVANT",expedition.bind(chapter+1)))
 	else:
 		col.add_child(text_label("LE CŒUR DE L'INFINI EST RESTAURÉ",22))
 	col.add_child(button("ACCUEIL",show_menu))
@@ -1065,14 +1154,31 @@ func refresh_update_ui():
 		update_menu_notice.text = "" if updates.available_version.is_empty() else "Mise à jour " + updates.available_version + " disponible dans Réglages"
 
 func update_camera(delta: float):
-	var focus = player.global_position + Vector3(0,1.15,-1.15)
-	var target = player.global_position + Vector3(0,2.55,4.4)
-	if wave == 4 and not mobs.is_empty():
+	var eye = player.global_position+Vector3.UP*(.88 if crouching else 1.58)
+	var dir = Basis(Vector3.UP,orbit)*Vector3(0,sin(pitch),-cos(pitch))
+	var driving = car_mode!=""
+	visual.visible = perspective!=1 and not driving
+	if is_instance_valid(car): car.visible = not (perspective==1 and driving)
+	if perspective==1:
+		camera.fov = 79
+		camera.global_position = eye
+		camera.look_at(eye+dir)
+		return
+	var wide = perspective==2
+	camera.fov = 63 if wide else 56
+	var focus = eye+dir*1.25-Vector3.UP*.15
+	var target = eye-dir*(8.9 if wide else 4.65)+Vector3.UP*(2.5 if wide else .48)
+	if wave==4 and not mobs.is_empty() and absf(orbit)<.08:
 		var boss_pos = mobs[0].body.global_position
 		focus = player.global_position.lerp(boss_pos,.36)+Vector3.UP*.38
 		target = focus+Vector3(0,5.9,10.2+absf(player.position.x-boss_pos.x)*1.5)
-	camera.global_position = camera.global_position.lerp(target, minf(delta*9.0,1.0))
-	camera.look_at(focus)
+		if wide: target += Vector3(0,2,2)
+	var desired = camera.global_position.lerp(target,minf(1,delta*11))
+	var query = PhysicsRayQueryParameters3D.create(eye,desired,1)
+	var hit = player.get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty(): desired = hit.position+hit.normal*.23
+	camera.global_position = desired
+	if desired.distance_squared_to(focus)>.001: camera.look_at(focus)
 
 func model_bounds(root: Node3D, node: Node) -> AABB:
 	var bounds = AABB()
@@ -1233,7 +1339,7 @@ func advance_attack_hit(delta: float):
 		var offset = mob.body.global_position - player.global_position
 		var flat = Vector3(offset.x,0,offset.z)
 		if absf(offset.y)<1.9 and flat.length() <= reach and (flat.length()<0.5 or facing.dot(flat.normalized()) > -0.15):
-			mob.hp -= damage + (4 if realm.collected == 3 else 0)
+			mob.hp -= damage + (valley.found*2 if valley else 0) + (4 if realm.collected == 3 else 0)
 			score.play(4,3 if damage == 18 else -2)
 			if mob.anim and mob.windup <= 0 and mob.anim.has_animation("hit"):
 				mob.anim.play("hit",.05)
@@ -1252,21 +1358,18 @@ func build_test_car(accent: Color):
 	car.position = car_spawn
 	car_yaw = PI
 	car.rotation.y = car_yaw
-	var dark = Color("#28343d")
-	box(car,Vector3(0,0.34,0),Vector3(1.35,0.30,2.4),accent.darkened(0.35))
-	box(car,Vector3(0,0.55,0.78),Vector3(1.28,0.22,0.74),accent)
-	box(car,Vector3(0,0.60,-0.65),Vector3(1.25,0.22,0.76),dark)
-	box(car,Vector3(0,0.53,0),Vector3(0.72,0.18,0.55),dark)
-	box(car,Vector3(0,0.85,-0.32),Vector3(0.70,0.56,0.18),dark)
-	for side in [-1,1]:
-		for z in [-0.78,0.78]:
-			var wheel = CylinderMesh.new()
-			wheel.height = 0.24
-			wheel.top_radius = 0.29
-			wheel.bottom_radius = 0.29
-			var w = mesh(car,wheel,Vector3(side*0.68,0.29,z),mat(dark))
-			w.rotation.z = PI/2
-		box(car,Vector3(side*0.43,0.55,1.22),Vector3(0.26,0.13,0.06),Color("#fff6c4"),false,true)
+	var id = ["Orion","Basalte","Rivage","Horizon","Basalte","Basalte","Atlas","Orion","Atlas","Horizon"][chapter]
+	var model = load(MODELS[id]).instantiate()
+	car.add_child(model)
+	var bounds = model_bounds(car,car)
+	var factor = 3.08/maxf(bounds.size.x,bounds.size.z)
+	model.scale *= factor
+	model.position -= Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*factor
+	wheels = find_anim(model)
+	if wheels and wheels.has_animation("Roues"):
+		wheels.get_animation("Roues").loop_mode = Animation.LOOP_LINEAR
+		wheels.play("Roues")
+		wheels.speed_scale = 0
 	car_shape = BoxShape3D.new()
 	car_shape.size = Vector3(1.65,1.65,2.48)
 
@@ -1331,6 +1434,7 @@ func begin_test_car() -> bool:
 
 func leave_test_car(point: Vector3, reset_car: bool = false):
 	car_mode = ""
+	if wheels: wheels.speed_scale = 0
 	car_timer = 0.0
 	player_collision.shape = foot_shape
 	player_collision.position.y = STAND_HEIGHT/2.0
@@ -1392,11 +1496,9 @@ func update_test_car(delta: float, direction: Vector2) -> bool:
 		player.velocity.y -= GRAVITY*delta
 	player.move_and_slide()
 	visual.rotation.y = car_yaw
+	if wheels: wheels.speed_scale = travel.length()*.19
 	car.position = player.position
 	car.rotation.y = car_yaw
-	if is_instance_valid(companion):
-		companion.position = companion.position.move_toward(player.position+Vector3(1.5,companion_floor_offset,1.5),delta*10.0)
-		play_clip(companion_anim,"run" if travel.length()>0.05 else "idle")
 	if player.position.y < -10:
 		leave_test_car(checkpoint,true)
 		hp -= 10
