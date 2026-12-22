@@ -53,6 +53,17 @@ var mobs: Array[Dictionary] = []
 var platforms: Array[Vector3] = []
 var active = false
 var hp = 100
+const RPG = preload("res://scripts/rpg.gd")
+const EnemyMeter = preload("res://scripts/rpg_enemy_meter.gd")
+var rpg = RPG.new()
+var stamina: float = 100.0
+var neox_life: int = 60
+var neox_recovery: float = 0.0
+var rpg_bars: Dictionary = {}
+var rpg_labels: Dictionary = {}
+var rpg_refresh: float = 0.0
+var stats_overlay: Control
+var resume_after_stats: bool = false
 var wave = 0
 var shards = 0
 var checkpoint = Vector3(0, 0.1, 3)
@@ -151,6 +162,7 @@ func _ready():
 		economy = config.get_value("video","economy",false)
 		score.enabled = config.get_value("audio","enabled",true)
 		unlocked = clampi(int(config.get_value("progress", "unlocked", 0)), 0, 9)
+	rpg.load_profile(unlocked)
 	if ResourceLoader.exists(HERO_PATH):
 		hero_scene = load(HERO_PATH) as PackedScene
 	if ResourceLoader.exists(COMPANION_PATH):
@@ -214,6 +226,9 @@ func clear_game():
 	car_shape = null
 	foot_shape = null
 	last_vehicle_clip = ""
+	rpg_bars.clear()
+	rpg_labels.clear()
+	stats_overlay = null
 
 func style(color: Color, radius = 20) -> StyleBoxFlat:
 	var s = StyleBoxFlat.new()
@@ -289,6 +304,7 @@ func show_menu():
 	column.add_child(text_label("DIX MONDES • UNE AVENTURE", 22))
 	column.add_child(button("JOUER  ›", func(): expedition(unlocked)))
 	column.add_child(button("CHAPITRES", func(): show_chapters()))
+	column.add_child(button("PROFIL  ·  NIV %d" % rpg.level, show_rpg_profile))
 	column.add_child(button("RÉGLAGES", show_settings))
 	column.add_child(button("COMMANDES", func(): show_help()))
 	column.add_child(text_label("Version " + updates.installed_version() + "  •  Hors ligne", 21))
@@ -389,7 +405,10 @@ func start_chapter(index: int):
 	chapter = clampi(index,0,9)
 	realm = Realm.new()
 	score.chapter = chapter
-	hp = 100
+	hp = rpg.max_hp()
+	stamina = rpg.max_stamina()
+	neox_life = rpg.neox_hp()
+	neox_recovery = 0.0
 	wave = 0
 	shards = 0
 	jumps = 0
@@ -699,29 +718,36 @@ func build_player():
 			companion_floor_offset = companion.position.y - player.position.y
 			companion_anim = find_anim(companion)
 
-func make_mob(p: Vector3,boss = false):
+func make_mob(p: Vector3,boss = false,slot = 0):
 	var b = body_at(p,0.65 if boss else 0.32,2.8 if boss else 1.8)
 	b.collision_layer = 4
 	b.collision_mask = 1
 	var guardian = Guardian.new() if boss else null
 	var resource = enemy_scene
+	var enemy_name = str(CHAPTERS[chapter][4]) if boss else "Krazek"
 	if not boss and (chapter>0 or wave>1):
 		var id = PATROLS[chapter][(maxi(1,wave)-1)%2]
 		resource = load(MODELS[id])
+		enemy_name = {"Accord":"Accord-Faille","Contre":"Contre-Pic","Porte":"Porte-Échasse","Maree":"Marée Cubique","EclatVide":"Éclat-Vide","FaimPlis":"Faim-Plis","NacreCreuse":"Nacre Creuse","Vitrail":"Vitrail","vorthex":"Vorthex"}.get(id,id)
 	var v = guardian.build(self,b) if boss else attach_model(b,resource,Color("#df7040"))
 	if not boss:
 		normalize_visual(v,1.8)
 		var clips = find_anim(v)
 		if clips:
-			for alias in ["run","attack_melee"]:
+			for alias in ["idle","run","attack_melee"]:
 				if clips.has_animation(alias): continue
-				for alt in (["slither","sidestep","swim","walk"] if alias=="run" else ["pinch","coil_up","bite"]):
+				for alt in (["Idle","rest"] if alias=="idle" else (["Undulate","Glide","Stride","Surge","Hover","Pounce","Skitter","Drift","slither","sidestep","swim","walk"] if alias=="run" else ["Attack","pinch","coil_up","bite"])):
 					if clips.has_animation(alt):
 						clips.get_animation_library("").add_animation(alias,clips.get_animation(alt).duplicate())
 						break
+	var stats: Dictionary = rpg.enemy_stats(chapter,wave,slot,boss)
+	if stats.elite: enemy_name += " Élite"
+	var meter = EnemyMeter.new(enemy_name,stats.level,boss,stats.elite)
+	b.add_child(meter)
+	meter.position.y = Guardian.HEIGHT[chapter]+.45 if boss else 2.0
 	var warning = Label3D.new()
 	b.add_child(warning)
-	warning.position.y = Guardian.HEIGHT[chapter]+.4 if boss else 2.0
+	warning.position.y = Guardian.HEIGHT[chapter]+1.0 if boss else 2.54
 	warning.text = "!"
 	warning.font_size = 52
 	warning.pixel_size = 0.008
@@ -737,7 +763,10 @@ func make_mob(p: Vector3,boss = false):
 	var half_length = 8.5 if arena_index == 8 else 6.5
 	var center_z: float = platforms[arena_index].z
 	var margin = 0.9 if boss else 0.6
-	mobs.append({"guardian":guardian,"body":b,"visual":v,"anim":find_anim(v),"hp":180 if boss else 35,"boss":boss,"cooldown":1.0,
+	mobs.append({"guardian":guardian,"body":b,"visual":v,"anim":find_anim(v),"hp":stats.max_hp,"max_hp":stats.max_hp,
+		"level":stats.level,"elite":stats.elite,"damage":stats.damage,"speed":stats.speed,"detect":stats.detect,"slot":stats.slot,
+		"name":enemy_name,"meter":meter,"alerted":false,"boss":boss,"cooldown":1.0+slot*.14,
+		"patrol_phase":float(slot)*1.8,"tactic":0.0,"evade_time":0.0,"evade_goal":p,"state":"patrouille",
 		"spawn":p,"bounds":Rect2(-half_width+margin,center_z-half_length+margin,2.0*(half_width-margin),2.0*(half_length-margin)),
 		"windup":0.0,"strike_direction":Vector3.FORWARD,"warning":warning})
 
@@ -752,11 +781,22 @@ func build_hud():
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 18
 	top.offset_right = -18
-	top.offset_top = 18
-	var title = text_label("%02d · %s — %s" % [chapter+1, CHAPTERS[chapter][0], CHAPTERS[chapter][1]],25)
+	top.offset_top = 14
+	top.add_theme_constant_override("separation",2)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var title = text_label("%02d · %s — %s" % [chapter+1, CHAPTERS[chapter][0], CHAPTERS[chapter][1]],22)
 	top.add_child(title)
-	hud = text_label("",26)
+	hud = text_label("",20)
 	top.add_child(hud)
+	var grid = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation",15)
+	grid.add_theme_constant_override("v_separation",3)
+	top.add_child(grid)
+	add_rpg_meter(grid,"vie",Color("#e46064"))
+	add_rpg_meter(grid,"xp",Color("#57a9ee"))
+	add_rpg_meter(grid,"endurance",Color("#e5c365"))
+	add_rpg_meter(grid,"neox",Color("#4fbda2"))
 	boss_meter = ProgressBar.new()
 	boss_meter.max_value = 180
 	boss_meter.show_percentage = false
@@ -767,33 +807,40 @@ func build_hud():
 	boss_meter.add_theme_stylebox_override("fill",fill)
 	top.add_child(boss_meter)
 	boss_meter.visible = false
-	message = text_label("",25)
-	message.modulate = Color("#eec16a")
-	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	top.add_child(message)
+	var actions = HBoxContainer.new()
+	actions.add_theme_constant_override("separation",12)
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(actions)
+	view_button = button("",cycle_view)
+	view_button.add_theme_font_size_override("font_size",19)
+	view_button.custom_minimum_size = Vector2(158,55)
+	view_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(view_button)
+	var profile_button = button("PROFIL",show_rpg_profile)
+	profile_button.add_theme_font_size_override("font_size",19)
+	profile_button.custom_minimum_size = Vector2(130,58)
+	profile_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(profile_button)
 	var pause = button("MENU",show_menu)
 	pause.custom_minimum_size = Vector2(130,58)
 	pause.add_theme_font_size_override("font_size",20)
-	root.add_child(pause)
-	pause.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	pause.offset_left = -146
-	pause.offset_right = -16
-	pause.offset_top = 136
-	pause.offset_bottom = 194
+	pause.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(pause)
+	message = text_label("",20)
+	message.modulate = Color("#eec16a")
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	top.add_child(message)
 	controls = TouchControls.new()
 	root.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	controls.protected_controls.assign([view_button,profile_button,pause])
 	controls.move_changed.connect(func(value): move_touch = value)
 	controls.action_pressed.connect(on_foot_action)
 	controls.look.connect(func(delta):
 		orbit = wrapf(orbit-delta.x*.005,-PI,PI)
 		pitch = clampf(pitch-delta.y*.003,-.91,.54))
-	view_button = button("",cycle_view)
-	view_button.add_theme_font_size_override("font_size",19)
-	view_button.custom_minimum_size = Vector2(158,55)
-	view_button.position = Vector2(15,138)
-	root.add_child(view_button)
 	refresh_view()
+	refresh_rpg_meters()
 
 func refresh_view():
 	view_button.text = ["VUE · SUIVI","VUE · 1re P.","VUE · LARGE"][perspective]
@@ -808,6 +855,7 @@ func _physics_process(delta):
 	if not active:
 		return
 	elapsed += delta
+	tick_rpg(delta)
 	if valley: valley.tick(self,delta)
 	scout.tick(self,delta)
 	realm.tick(self,delta)
@@ -850,7 +898,8 @@ func _physics_process(delta):
 	if direction.length() > 0.05:
 		facing = Vector3(direction.x,0,direction.y).normalized()
 		visual.rotation.y = atan2(facing.x,facing.z)
-	if dodge_pressed and dodge_timer <= 0:
+	if dodge_pressed and dodge_timer <= 0 and stamina >= dodge_cost():
+		stamina -= dodge_cost()
 		score.play(3,-5,-11)
 		dodge_timer = 0.34
 		invuln = 0.45
@@ -860,7 +909,14 @@ func _physics_process(delta):
 		play_first_clip(anim,[last_dodge,"dodge","roll"])
 	dodge_pressed = false
 	advance_attack_hit(delta)
-	var speed = SPEED * (1.55 if sprinting else (0.46 if crouching else 1.0))
+	if sprinting and direction.length()<=.05:
+		stamina = minf(rpg.max_stamina(),stamina+delta*23.0)
+	if sprinting and direction.length()>.05 and stamina>0.0:
+		stamina = maxf(0.0,stamina-delta*(11.0 if rpg.level>=25 else 14.0))
+		if stamina<=0:
+			sprinting = false
+			sync_stance_controls()
+	var speed = SPEED * (1.55 if sprinting and stamina>0 else (0.46 if crouching else 1.0))
 	var motion = dodge_vector*13.0 if dodge_timer > 0 else Vector3(direction.x,0,direction.y)*speed
 	player.velocity.x = motion.x
 	player.velocity.z = motion.z
@@ -889,7 +945,10 @@ func _physics_process(delta):
 func recover():
 	if valley and wave == 0:
 		if car_mode!="": leave_test_car(checkpoint,true)
-		hp = 100
+		hp = rpg.max_hp()
+		stamina = rpg.max_stamina()
+		neox_life = rpg.neox_hp()
+		neox_recovery = 0
 		invuln = 2
 		player.position = checkpoint
 		player.velocity = Vector3.ZERO
@@ -898,7 +957,10 @@ func recover():
 	if wave == 0 or car_mode != "":
 		start_chapter(chapter)
 		return
-	hp = 100
+	hp = rpg.max_hp()
+	stamina = rpg.max_stamina()
+	neox_life = rpg.neox_hp()
+	neox_recovery = 0
 	invuln = 2.0
 	player.position = checkpoint
 	player.velocity = Vector3.ZERO
@@ -915,6 +977,10 @@ func recover():
 
 func _unhandled_key_input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
+		if is_instance_valid(stats_overlay):
+			if event.physical_keycode in [KEY_ESCAPE,KEY_TAB]: close_rpg_profile()
+			return
+		if not active: return
 		match event.physical_keycode:
 			KEY_SPACE: on_foot_action("jump")
 			KEY_F: on_foot_action("punch_right")
@@ -924,6 +990,7 @@ func _unhandled_key_input(event):
 			KEY_SHIFT: on_foot_action("dodge")
 			KEY_E: on_foot_action("context")
 			KEY_ESCAPE: show_menu()
+			KEY_TAB: show_rpg_profile()
 
 func update_encounters(delta):
 	var z = player.position.z
@@ -942,14 +1009,16 @@ func update_encounters(delta):
 	for i in range(mobs.size()-1,-1,-1):
 		var mob = mobs[i]
 		var b: CharacterBody3D = mob.body
-		if mob.boss and chapter == 9 and realm.collected < 3 and mob.hp <= 60:
-			mob.hp = 61
+		if mob.boss and chapter == 9 and realm.collected < 3 and mob.hp <= int(mob.max_hp/3.0):
+			mob.hp = int(mob.max_hp/3.0)+1
 			if notice_timer <= 0: notify("Bouclier · Traverse les trois anneaux",2)
 		if mob.hp <= 0:
+			award_mob(mob)
+			mob.meter.visible = false
 			if mob.boss:
 				boss_defeated = true
 				shards = 1
-				notify("Fragment récupéré ! Avance vers le portail.",4.0)
+				notify("Fragment récupéré · NIV %d ! Avance vers le portail." % rpg.level,4.0)
 				mob.guardian.defeat(self,mob)
 			else:
 				b.queue_free()
@@ -961,7 +1030,7 @@ func update_encounters(delta):
 		var barrier: Node3D = arena_gates[wave]
 		arena_gates.erase(wave)
 		barrier.queue_free()
-		notify("VAGUE %d TERMINÉE — PASSAGE OUVERT" % wave,2.5)
+		notify("VAGUE %d TERMINÉE — NIV %d · PASSAGE OUVERT" % [wave,rpg.level],2.5)
 	refresh_combat_hud()
 
 	if boss_defeated and z < -132:
@@ -988,7 +1057,17 @@ func advance_mob(mob: Dictionary, delta: float):
 	var offset: Vector3 = player.position-b.position
 	var flat = Vector3(offset.x,0,offset.z)
 	var distance = flat.length()
+	if not mob.boss:
+		mob.alerted = distance<=mob.detect or (mob.alerted and distance<=mob.detect+4.0) or mob.hp<mob.max_hp
+		mob.tactic = maxf(0,float(mob.tactic)-delta)
+		mob.evade_time = maxf(0.0,float(mob.evade_time)-delta)
+	mob.meter.refresh(camera,int(mob.hp),int(mob.max_hp),distance<(22 if mob.boss else 12))
 	var reach = mob.guardian.range_for_move() if mob.boss else 1.6
+	var pet_offset = Vector3(999,999,999)
+	if not mob.boss and is_instance_valid(scout.body) and neox_life>0:
+		pet_offset = scout.body.position-b.position
+	var pet_flat = Vector3(pet_offset.x,0,pet_offset.z)
+	var pet_in_range = absf(pet_offset.y)<1.3 and pet_flat.length()<=reach
 	var aligned_height = absf(offset.y) < (2.1 if mob.boss else 1.3)
 	mob.cooldown = maxf(0.0,float(mob.cooldown)-delta)
 	if not b.is_on_floor():
@@ -1004,12 +1083,17 @@ func advance_mob(mob: Dictionary, delta: float):
 			if mob.boss: connected = mob.guardian.impact(self,mob,connected)
 			if aligned_height and connected and invuln <= 0.0:
 				score.play(4,-3)
-				hp -= 18 if mob.boss else 6
+				hp -= rpg.damage_taken(mob.damage)
 				invuln = 0.45
-			mob.cooldown = 1.05 if mob.boss else 1.2
-	elif aligned_height and distance <= reach and mob.cooldown <= 0.0 and b.is_on_floor():
-		mob.windup = 0.72 if mob.boss else 0.46
-		mob.strike_direction = flat.normalized() if distance > 0.1 else Vector3.FORWARD
+			elif not mob.boss and pet_in_range:
+				if pet_flat.length()<.1 or strike.dot(pet_flat.normalized())>.35:
+					hurt_neox(int(mob.damage))
+			mob.cooldown = 1.05 if mob.boss else maxf(.72,1.28-float(mob.level)*.005)
+	elif mob.cooldown <= 0.0 and b.is_on_floor() and ((aligned_height and distance<=reach) or (not mob.boss and mob.alerted and pet_in_range)):
+		mob.state = "attaque"
+		mob.windup = 0.72 if mob.boss else maxf(.34,.50-float(mob.level)*.0015)
+		var aim = pet_flat if pet_in_range and distance>reach else flat
+		mob.strike_direction = aim.normalized() if aim.length() > 0.1 else Vector3.FORWARD
 		var strike: Vector3 = mob.strike_direction
 		mob.visual.rotation.y = atan2(strike.x,strike.z)
 		warning.visible = true
@@ -1019,12 +1103,35 @@ func advance_mob(mob: Dictionary, delta: float):
 		elif enemy_anim != null and enemy_anim.has_animation("attack_melee"):
 			enemy_anim.stop()
 			enemy_anim.play("attack_melee",0.08)
-	elif b.is_on_floor() and mob.cooldown < 0.65 and distance > reach*0.85:
+	elif b.is_on_floor() and mob.cooldown < 0.65 and (distance > reach*0.85 or mob.evade_time>0):
 		var bounds: Rect2 = mob.bounds
-		var target = Vector3(clampf(player.position.x,bounds.position.x,bounds.end.x),b.position.y,clampf(player.position.z,bounds.position.y,bounds.end.y))
+		var target = player.position
+		if not mob.boss:
+			if not mob.alerted:
+				mob.state = "patrouille"
+				mob.patrol_phase += delta*.8
+				target = mob.spawn+Vector3(sin(mob.patrol_phase)*1.8,0,cos(mob.patrol_phase)*1.5)
+			elif mob.evade_time>0:
+				mob.state = "esquive"
+				target = mob.evade_goal
+			elif mob.level>=20 and distance<3.3 and not pending_hit.is_empty() and mob.tactic<=0:
+				mob.state = "esquive"
+				mob.tactic = 1.8
+				mob.evade_time = .34
+				mob.evade_goal = b.position+flat.normalized().cross(Vector3.UP)*(1.55 if int(mob.slot)%2==0 else -1.55)
+				target = mob.evade_goal
+			elif mob.level>=20 and mob.hp < mob.max_hp*.28 and distance<3.1 and mob.cooldown>.12:
+				mob.state = "repli"
+				target = b.position-flat.normalized()*2.2
+			elif mob.level>=10 and distance<5.0 and (int(mob.slot)%3)==1:
+				mob.state = "flanc"
+				target += flat.normalized().cross(Vector3.UP)*1.1
+			else:
+				mob.state = "poursuite"
+		target = Vector3(clampf(target.x,bounds.position.x,bounds.end.x),b.position.y,clampf(target.z,bounds.position.y,bounds.end.y))
 		var movement = target-b.position
 		if movement.length() > 0.12:
-			var step = movement.limit_length(delta*(2.5 if mob.boss else 3.1))
+			var step = movement.limit_length(delta*(mob.speed*1.25 if mob.evade_time>0 else (mob.speed if mob.boss or mob.alerted else mob.speed*.48)))
 			b.velocity.x = step.x/maxf(delta,0.001)
 			b.velocity.z = step.z/maxf(delta,0.001)
 			mob.visual.rotation.y = atan2(step.x,step.z)
@@ -1040,22 +1147,25 @@ func refresh_combat_hud():
 	if not is_instance_valid(hud): return
 	boss_meter.visible = wave == 4 and not boss_defeated and not mobs.is_empty()
 	if boss_meter.visible:
+		boss_meter.max_value = mobs[0].max_hp
 		boss_meter.value = mobs[0].hp
-		hud.text = "VIE %d · BOSS %d/180 PV · PHASE %d" % [maxi(hp,0),maxi(int(mobs[0].hp),0),mobs[0].guardian.phase+1]
+		hud.text = "BOSS %d/%d PV · NIV %d · PHASE %d" % [maxi(int(mobs[0].hp),0),mobs[0].max_hp,mobs[0].level,mobs[0].guardian.phase+1]
 	elif wave in [1,2,3] and not mobs.is_empty():
-		hud.text = "VIE %d · VAGUE %d/3 · ENNEMIS %d" % [maxi(hp,0),wave,mobs.size()]
+		hud.text = "VAGUE %d/3 · ENNEMIS %d" % [wave,mobs.size()]
+	elif valley and player.position.z>6:
+		hud.text = "RELIQUES %d/3 · ARCHES %d m" % [valley.found,roundi(player.position.z-6)]
 	else:
-		if valley and player.position.z>6:
-			hud.text = "VIE %d · RELIQUES %d/3 · ARCHES %d m" % [maxi(hp,0),valley.found,roundi(player.position.z-6)]
-			return
-		hud.text = "VIE %d · VAGUE %d/3 · FRAGMENT %d/1" % [maxi(hp,0),mini(wave,3),shards]
+		hud.text = "VAGUE %d/3 · FRAGMENT %d/1" % [mini(wave,3),shards]
+	if rpg_refresh<=0.0:
+		refresh_rpg_meters()
+		rpg_refresh = .075
 
 func spawn_wave(n: int,z: float,count: int):
 	wave = n
 	checkpoint = Vector3(0,0.1,z+4)
 	for i in range(count):
 		var x = (float(i%4)-1.5)*2.1
-		make_mob(Vector3(x,0.1,z-2-float(i/4)*1.5))
+		make_mob(Vector3(x,0.1,z-2-float(i/4)*1.5),false,i)
 	notify("VAGUE %d : %d ennemis" % [n,count],3.0)
 
 func finish_chapter():
@@ -1066,6 +1176,7 @@ func finish_chapter():
 	cfg.set_value("progress","unlocked",unlocked)
 	cfg.set_value("fragments",str(chapter),true)
 	cfg.save(SAVE)
+	rpg.save_profile()
 	var root = ui.get_child(0)
 	var panel = PanelContainer.new()
 	root.add_child(panel)
@@ -1245,6 +1356,7 @@ func set_crouching(value: bool) -> bool:
 	return true
 
 func on_foot_action(action: String):
+	if not active or is_instance_valid(stats_overlay): return
 	if action == "context":
 		car_request = true
 		return
@@ -1259,7 +1371,7 @@ func on_foot_action(action: String):
 			if not crouching or set_crouching(false):
 				jump_pressed = true
 		"sprint_on":
-			if not crouching or set_crouching(false):
+			if stamina>8.0 and (not crouching or set_crouching(false)):
 				sprinting = true
 			sync_stance_controls()
 		"sprint_off":
@@ -1342,14 +1454,14 @@ func advance_attack_hit(delta: float):
 		return
 	var action = pending_hit
 	pending_hit = ""
-	var damage = 18 if action.begins_with("punch") else 26
+	var damage = rpg.strength(18 if action.begins_with("punch") else 26)
 	var reach = 2.4 if action.begins_with("punch") else 3.0
 	for mob in mobs:
 		var offset = mob.body.global_position - player.global_position
 		var flat = Vector3(offset.x,0,offset.z)
 		if absf(offset.y)<1.9 and flat.length() <= reach and (flat.length()<0.5 or facing.dot(flat.normalized()) > -0.15):
 			mob.hp -= damage + (valley.found*2 if valley else 0) + (4 if realm.collected == 3 else 0)
-			score.play(4,3 if damage == 18 else -2)
+			score.play(4,3 if action.begins_with("punch") else -2)
 			if mob.anim and mob.windup <= 0 and mob.anim.has_animation("hit"):
 				mob.anim.play("hit",.05)
 
@@ -1517,3 +1629,162 @@ func update_test_car(delta: float, direction: Vector2) -> bool:
 		hp -= 10
 		controls.set_context("",false)
 	return true
+
+func add_rpg_meter(grid: GridContainer, key: String, color: Color):
+	var col = VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation",1)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.add_child(col)
+	var label = text_label("",18)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	label.add_theme_constant_override("outline_size",2)
+	col.add_child(label)
+	var bar = ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0,11)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background",style(Color("#1a2939"),5))
+	bar.add_theme_stylebox_override("fill",style(color,5))
+	col.add_child(bar)
+	rpg_labels[key] = label
+	rpg_bars[key] = bar
+
+func set_rpg_meter(key: String, title: String, value: float, maximum: float):
+	if not rpg_bars.has(key): return
+	rpg_labels[key].text = title
+	rpg_bars[key].max_value = maximum
+	rpg_bars[key].value = clampf(value,0,maximum)
+
+func refresh_rpg_meters():
+	set_rpg_meter("vie","KAYRO  NIV %d · PV %d/%d" % [rpg.level,maxi(hp,0),rpg.max_hp()],hp,rpg.max_hp())
+	set_rpg_meter("xp","EXP %d/%d" % [rpg.xp,rpg.xp_goal()],rpg.xp,rpg.xp_goal())
+	set_rpg_meter("endurance","ENDURANCE %d/%d" % [roundi(stamina),rpg.max_stamina()],stamina,rpg.max_stamina())
+	set_rpg_meter("neox","NÉOX  NIV %d · %s" % [rpg.level,"REPLI" if neox_recovery>0 else "%d/%d PV" % [neox_life,rpg.neox_hp()]],neox_life,rpg.neox_hp())
+
+func dodge_cost() -> float:
+	return 11.0 if rpg.level>=25 else 18.0
+
+func tick_rpg(delta: float):
+	rpg_refresh = maxf(0.0,rpg_refresh-delta)
+	if not sprinting or car_mode!="":
+		stamina = minf(rpg.max_stamina(),stamina+delta*23.0)
+	if neox_recovery>0:
+		neox_recovery = maxf(0.0,neox_recovery-delta)
+		if neox_recovery<=0:
+			neox_life = rpg.neox_hp()
+	if rpg_refresh<=0:
+		refresh_rpg_meters()
+		rpg_refresh = .075
+
+func hurt_neox(amount: int):
+	if neox_recovery>0: return
+	neox_life = maxi(0,neox_life-amount)
+	if neox_life==0:
+		neox_recovery = 8.0
+		notify("Néox se replie · récupération 8 s",2.0)
+
+func award_mob(mob: Dictionary):
+	var before = rpg.level
+	var old_max = rpg.max_hp()
+	var old_neox = rpg.neox_hp()
+	var reward: Dictionary = rpg.award_kill(mob.level,mob.elite,mob.boss)
+	hp = mini(rpg.max_hp(),hp+rpg.max_hp()-old_max+(5 if rpg.level>=50 else 0))
+	if neox_recovery<=0: neox_life = mini(rpg.neox_hp(),neox_life+rpg.neox_hp()-old_neox)
+	notify("NIV %d +%d · +%d crédits%s" % [rpg.level,rpg.level-before,reward.credits," · Noyau rare" if reward.core else ""],2.0)
+	if not rpg.last_save_ok: notify("Sauvegarde RPG indisponible · réessai prochain gain",3.0)
+	refresh_rpg_meters()
+
+func award_discovery(key: String):
+	var prev = rpg.level
+	var old_max = rpg.max_hp()
+	var old_pet = rpg.neox_hp()
+	if rpg.discover("%d/%s" % [chapter,key]) and rpg.level>prev:
+		hp = mini(rpg.max_hp(),hp+rpg.max_hp()-old_max)
+		if neox_recovery<=0: neox_life = mini(rpg.neox_hp(),neox_life+rpg.neox_hp()-old_pet)
+	refresh_rpg_meters()
+
+func show_rpg_profile():
+	if is_instance_valid(stats_overlay): return
+	if not is_instance_valid(ui): return
+	resume_after_stats = active
+	active = false
+	if resume_after_stats:
+		move_touch = Vector2.ZERO
+		sprinting = false
+		sync_stance_controls()
+		cancel_attack()
+		controls.clear_held_input()
+		controls.set_process_input(false)
+	var root = ui.get_child(0)
+	stats_overlay = Control.new()
+	stats_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(stats_overlay)
+	stats_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	build_rpg_profile_content()
+
+func build_rpg_profile_content():
+	for ch in stats_overlay.get_children():
+		stats_overlay.remove_child(ch)
+		ch.queue_free()
+	var shade = ColorRect.new()
+	shade.color = Color(.035,.075,.13,.98)
+	stats_overlay.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var scroll = ScrollContainer.new()
+	stats_overlay.add_child(scroll)
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 28
+	scroll.offset_right = -28
+	scroll.offset_top = 24
+	scroll.offset_bottom = -24
+	var col = VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation",13)
+	scroll.add_child(col)
+	col.add_child(text_label("PROFIL · NIV %d" % rpg.level,36))
+	col.add_child(text_label("XP %d/%d   ·   Victoires %d" % [rpg.xp,rpg.xp_goal(),rpg.kills],22))
+	col.add_child(text_label("PV %d   ·   END %d   ·   NÉOX %d PV" % [rpg.max_hp(),rpg.max_stamina(),rpg.neox_hp()],21))
+	col.add_child(text_label("Force %d/%d · Défense %d %%" % [rpg.strength(18),rpg.strength(26),100-rpg.damage_taken(100)],21))
+	var talents = text_label(rpg.talent_summary(),20)
+	talents.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(talents)
+	col.add_child(text_label("INVENTAIRE  ·  %d crédits  ·  %d noyaux rares" % [rpg.credits,rpg.cores],22))
+	for i in RPG.GEARS.size():
+		var key: String = RPG.GEARS[i]
+		var tier: int = rpg.gear[key]
+		var cost = rpg.cost(key)
+		var description = "%s · %d/10" % [RPG.LABELS[i],tier]
+		var row = HBoxContainer.new()
+		col.add_child(row)
+		var lbl = text_label(description,21)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+		var purchase = button("MAX" if tier==10 else "+1 · %d%s" % [cost," + noyau" if tier>=3 else ""],buy_rpg_upgrade.bind(key))
+		purchase.custom_minimum_size = Vector2(176,63)
+		purchase.add_theme_font_size_override("font_size",19)
+		purchase.disabled = tier>=10 or rpg.credits<cost or (tier>=3 and rpg.cores<1)
+		row.add_child(purchase)
+	col.add_child(text_label("Niv. 0 au départ · Boss 10 à 100",20))
+	if not rpg.last_save_ok: col.add_child(text_label("Sauvegarde indisponible",20))
+	col.add_child(button("RETOUR",close_rpg_profile))
+
+func buy_rpg_upgrade(key: String):
+	var old_hp = rpg.max_hp()
+	var old_pet = rpg.neox_hp()
+	var old_endurance = rpg.max_stamina()
+	if rpg.upgrade(key):
+		hp += rpg.max_hp()-old_hp
+		stamina += rpg.max_stamina()-old_endurance
+		if neox_recovery<=0: neox_life += rpg.neox_hp()-old_pet
+		build_rpg_profile_content()
+		refresh_rpg_meters()
+
+func close_rpg_profile():
+	if not is_instance_valid(stats_overlay): return
+	stats_overlay.queue_free()
+	stats_overlay = null
+	if resume_after_stats:
+		active = true
+		controls.clear_held_input()
+		controls.set_process_input(true)

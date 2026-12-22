@@ -31,16 +31,16 @@ func run_test():
 	game.advance_mob(mob,1.0/60.0)
 	assert(mob.windup > 0)
 	game.advance_mob(mob,0.8)
-	assert(game.hp == life-18)
+	assert(game.hp == life-game.rpg.damage_taken(mob.damage))
 	game.advance_mob(mob,0.01)
-	assert(game.hp == life-18)
+	assert(game.hp == life-game.rpg.damage_taken(mob.damage))
 	# A dodge during the impact window also works.
 	mob.cooldown = 0.0
 	game.advance_mob(mob,1.0/60.0)
 	assert(mob.windup > 0)
 	game.invuln = 0.45
 	game.advance_mob(mob,0.8)
-	assert(game.hp == life-18)
+	assert(game.hp == life-game.rpg.damage_taken(mob.damage))
 	# A fall must not award a boss fragment.
 	mob.hp = 91
 	body.position.y = -13

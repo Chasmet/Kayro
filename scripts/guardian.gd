@@ -52,7 +52,7 @@ func build(g,body):
 	return pivot
 
 func tick(g,m,_dt):
-	phase = 0 if m.hp > 120 else (1 if m.hp > 60 else 2)
+	phase = 0 if float(m.hp)/m.max_hp > 2.0/3 else (1 if float(m.hp)/m.max_hp > 1.0/3 else 2)
 	var surge = clampf(1.0-m.windup/maxf(.01,duration),0,1) if m.windup>0 else 0.0
 	if c in [4,8]:
 		model.position = origin+Vector3(0,.27+.21*sin(g.elapsed*2.7),surge*surge*.66)

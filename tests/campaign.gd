@@ -30,7 +30,7 @@ func run_test():
 			g.advance_mob(m,.016)
 		assert(m.body.is_on_floor())
 		for phase in range(3):
-			m.hp = 180-60*phase
+			m.hp = m.max_hp if phase==0 else int(m.max_hp*(3-phase)/3.0)
 			m.cooldown = 0
 			g.invuln = 0
 			g.player.position = m.body.position+Vector3(0,0,1.5)
@@ -38,11 +38,11 @@ func run_test():
 			g.advance_mob(m,.016)
 			assert(m.guardian.phase == phase and m.windup>0 and m.warning.visible)
 			g.advance_mob(m,1.0)
-			assert(g.hp == life-18 and m.guardian.marks.is_empty())
+			assert(g.hp == life-g.rpg.damage_taken(m.damage) and m.guardian.marks.is_empty())
 		g.on_foot_action("power")
 		assert(g.realm.recharge>0)
 		g.recover()
-		assert(g.hp == 100 and g.player.position == g.checkpoint)
+		assert(g.hp == g.rpg.max_hp() and g.player.position == g.checkpoint)
 		m.hp = 0
 		g.update_encounters(.016)
 		assert(g.boss_defeated and g.shards == 1)

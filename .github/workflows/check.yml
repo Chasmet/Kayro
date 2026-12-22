@@ -23,6 +23,14 @@ jobs:
           timeout 210 godot --headless --fixed-fps 60 --script tests/expedition.gd 2>&1 | tee /tmp/valley.log
           test "$(grep -c EXPEDITION_OK /tmp/valley.log)" -eq 10
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/valley.log
+      - name: Verify RPG progression, HUD and persistent profile
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 120 godot --headless --path . --script res://tests/rpg_smoke.gd 2>&1 | tee /tmp/rpg.log
+          grep -q KAYRO_RPG_MODEL_OK /tmp/rpg.log
+          grep -q KAYRO_RPG_GAME_OK /tmp/rpg.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/rpg.log
       - name: Verify ten bosses, patterns and rewards
         shell: bash
         run: |

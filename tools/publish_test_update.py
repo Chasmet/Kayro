@@ -1,4 +1,4 @@
-"""Publish the explicitly approved 0.1.16 test update, only if signing matches 0.1.15."""
+"""Publish 0.1.17 after validation, only if signing matches the previous public 0.1.16 APK."""
 import hashlib
 import io
 import time
@@ -12,9 +12,9 @@ import urllib.error
 import zipfile
 
 API = "https://api.github.com/repos/Chasmet/Kayro"
-TAG = "v0.1.16"
+TAG = "v0.1.17"
+BASE_TAG = "v0.1.16"
 APK = pathlib.Path("build/KAYRO-debug.apk")
-BASE_ARTIFACT = 17526859015
 TOKEN = os.environ["GH_TOKEN"]
 HEAD = os.environ["GITHUB_SHA"]
 
@@ -41,16 +41,14 @@ def signer(path):
     return sorted(matches)
 
 def main():
-    old_zip = api(API + "/actions/artifacts/" + str(BASE_ARTIFACT) + "/zip")
-    with zipfile.ZipFile(io.BytesIO(old_zip)) as z:
-        names = [name for name in z.namelist() if name.endswith(".apk")]
-        if len(names) != 1:
-            raise RuntimeError("Previous APK unavailable")
-        old = pathlib.Path("/tmp/KAYRO-previous.apk")
-        old.write_bytes(z.read(names[0]))
+    old = pathlib.Path("/tmp/KAYRO-previous.apk")
+    previous = "https://github.com/Chasmet/Kayro/releases/download/"+BASE_TAG+"/KAYRO.apk"
+    with urllib.request.urlopen(previous, timeout=180) as response, old.open("wb") as target:
+        for chunk in iter(lambda: response.read(1048576), b""):
+            target.write(chunk)
     if signer(old) != signer(APK):
         raise RuntimeError("Signing mismatch: not publishing an incompatible update")
-    print("Signing certificate matches installed test version 0.1.15.")
+    print("Signing certificate matches public test version 0.1.16.")
     try:
         existing = json.loads(api(API + "/releases/tags/" + TAG))
     except urllib.error.HTTPError as ex:
@@ -64,8 +62,8 @@ def main():
         raise RuntimeError("Existing incomplete release: inspect before retrying")
     release = json.loads(api(API + "/releases", json.dumps({
         "tag_name": TAG, "target_commitish": HEAD,
-        "name": "KAYRO 0.1.16 — Version de test Android",
-        "body": "Expédition • dix vallées, embranchements et reliques, faune, véhicules, ennemis, Néox autonome, vues première personne et éloignée. Gué central, visibilité des arènes optimisée et ombres allégées. Glisse au centre pour regarder autour de toi.",
+        "name": "KAYRO 0.1.17 — Progression RPG",
+        "body": "Progression RPG hors ligne : niveau zéro, chaque ennemi vaincu donne au moins un niveau, dix boss de niveau 10 à 100. Barres de vie, expérience, endurance et Néox ; niveaux des ennemis, patrouilles et tactiques ; profil, crédits, noyaux rares, équipement et sauvegarde. Mise à jour compatible avec la signature et la progression antérieures. Les dix mondes, les vues et les véhicules sont conservés.",
         "draft": True, "prerelease": False
     }).encode(), "POST"))
     upload = release["upload_url"].split("{")[0] + "?name=KAYRO.apk"

@@ -95,7 +95,8 @@ func tick(g,delta):
 		if gem.position.distance_to(g.player.position+Vector3.UP) < 1.85:
 			gem.visible = false
 			collected += 1
-			g.hp = mini(100,g.hp+18)
+			g.hp = mini(g.rpg.max_hp(),g.hp+18)
+			g.award_discovery("anneau-%d" % collected)
 			g.score.play(5,5+collected*3)
 			g.notify(GOALS[g.chapter]+"  %d/3 · +18 PV" % collected,2)
 	portal.visible = g.boss_defeated

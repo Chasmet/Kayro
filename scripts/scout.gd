@@ -46,16 +46,16 @@ func tick(g,dt):
 			if d<best and m.body.position.distance_to(hero)<6.5 and m.hp>0:
 				best = d
 				target = m
-		if target!=null and dist<9:
+		if target!=null and dist<9 and g.neox_recovery<=0:
 			state = "défense"
 			goal = target.body.position
 			if best<1.85 and cooldown<=0 and ray(g,p+Vector3.UP*.46,goal+Vector3.UP*.5).is_empty():
-				target.hp -= 6 if target.boss else 9
+				target.hp -= g.rpg.neox_damage(target.boss)
 				cooldown = 2.3
 				strikes += 1
 				g.play_first_clip(g.companion_anim,["bite","attack_melee","claw"])
 				g.score.play(4,6,-18)
-		elif dist>4.7 or g.car_mode!="":
+		elif dist>4.7 or g.car_mode!="" or g.neox_recovery>0:
 			state = "retour"
 			goal = hero-g.facing*1.25+Vector3(-g.facing.z,0,g.facing.x)*side
 		elif decisions%3==0 and dist<4:

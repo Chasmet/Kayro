@@ -401,7 +401,8 @@ func tick(g,dt):
 		if hoop.position.distance_to(pos+Vector3.UP)<2.8:
 			hoop.visible = false
 			found += 1
-			g.hp = mini(100,g.hp+25)
+			g.hp = mini(g.rpg.max_hp(),g.hp+25)
+			g.award_discovery("relique-%d" % found)
 			g.score.play(5,12)
 			g.notify("Relique %d/3 · +2 dégâts permanents ce niveau" % found,3)
 	if pos.z<length*.48 and stage==0 and g.player.is_on_floor():

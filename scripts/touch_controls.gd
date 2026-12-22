@@ -2,6 +2,7 @@ extends Control
 
 signal look(delta: Vector2)
 var look_id = -1
+var protected_controls: Array[Control] = []
 signal move_changed(value: Vector2)
 signal action_pressed(action: String)
 const RADIUS = 82.0
@@ -138,6 +139,10 @@ func update_stick(pos: Vector2):
 func handle_press(id: int, pos: Vector2) -> bool:
 	if not is_visible_in_tree() or action_ids.has(id) or stick_id == id:
 		return false
+	# The HUD buttons may move as the life/XP layout grows; camera gestures must not swallow them.
+	for control in protected_controls:
+		if is_instance_valid(control) and control.is_visible_in_tree() and control.get_global_rect().has_point(pos):
+			return false
 	if stick_id == -1 and pos.distance_to(stick_center()) <= RADIUS+32:
 		stick_id = id
 		update_stick(pos)
@@ -220,3 +225,12 @@ func _notification(what):
 		knob = Vector2.ZERO
 		move_changed.emit(Vector2.ZERO)
 		queue_redraw()
+
+func clear_held_input():
+	stick_id = -1
+	look_id = -1
+	action_ids.clear()
+	knob = Vector2.ZERO
+	sprint_on = false
+	move_changed.emit(Vector2.ZERO)
+	queue_redraw()

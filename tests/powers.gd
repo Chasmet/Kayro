@@ -24,7 +24,7 @@ func run_test():
 	var m = g.mobs[0]
 	m.hp=0
 	g.update_encounters(.016)
-	assert(m.hp==61 and not g.boss_defeated)
+	assert(m.hp==int(m.max_hp/3.0)+1 and not g.boss_defeated)
 	for gem in g.realm.pickups:
 		assert(gem.position.z < -120)
 		g.player.position = gem.position-Vector3.UP
