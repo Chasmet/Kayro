@@ -11,3 +11,5 @@ export_credentials.cfg
 *.uid
 /assets/characters/**/*.png
 /assets/characters/bosses/boss_0[2378]_*.glb
+
+/assets/voice_audio/

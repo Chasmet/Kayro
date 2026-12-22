@@ -121,6 +121,9 @@ var realm
 var boss_meter: ProgressBar
 var economy = false
 var score = preload("res://scripts/score.gd").new()
+var voice = preload("res://scripts/voice_director.gd").new()
+var voice_caption: Label
+var voice_settings_status: Label
 
 
 const MODELS = {
@@ -164,7 +167,9 @@ var pitch = -.15
 var wheels
 var view_button
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_PAUSED and effects: effects.checkpoint_save()
+	if what==NOTIFICATION_APPLICATION_PAUSED:
+		if effects: effects.checkpoint_save()
+		if is_instance_valid(voice): voice.stop()
 
 func _ready():
 	# Probe a volume, so a pole just beside the viewing ray cannot cover Kayro.
@@ -172,6 +177,8 @@ func _ready():
 	camera_sweep.shape = camera_volume
 	camera_sweep.collision_mask = 1 | 16
 	add_child(score)
+	add_child(voice)
+	voice.changed.connect(refresh_voice_ui)
 	updates = UpdateService.new()
 	add_child(updates)
 	updates.changed.connect(refresh_update_ui)
@@ -193,6 +200,9 @@ func _ready():
 		updates.check()
 
 func clear_game():
+	if is_instance_valid(voice): voice.stop()
+	voice_caption = null
+	voice_settings_status = null
 	effects = null
 	parked_collider = null
 	get_viewport().scaling_3d_scale = 1.0
@@ -941,6 +951,18 @@ func build_hud():
 	message.offset_top=318
 	message.offset_bottom=376
 	message.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	voice_caption = text_label("",23)
+	voice_caption.name = "VoiceCaption"
+	voice_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	voice_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	voice_caption.modulate = Color("fff3d4")
+	root.add_child(voice_caption)
+	voice_caption.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	voice_caption.offset_left = 22
+	voice_caption.offset_right = -22
+	voice_caption.offset_top = 382
+	voice_caption.offset_bottom = 490
+	voice_caption.hide()
 	controls = TouchControls.new()
 	root.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1143,6 +1165,7 @@ func update_encounters(delta):
 			checkpoint = Vector3(0,.1,-121)
 			make_mob(Vector3(0,0.1,-130),true)
 			notify("BOSS : "+str(CHAPTERS[chapter][4]),4.0)
+			if not duel: voice.play_keys(["boss_%d" % chapter],str(CHAPTERS[chapter][4]))
 	for i in range(mobs.size()-1,-1,-1):
 		var mob = mobs[i]
 		var b: CharacterBody3D = mob.body
@@ -1381,6 +1404,7 @@ func spawn_wave(n: int,z: float,count: int):
 
 func finish_chapter():
 	active = false
+	voice.stop()
 	if logbook: logbook.navigator.hide()
 	unlocked = maxi(unlocked,mini(chapter+1,9))
 	rpg.unlocked = unlocked
@@ -1405,11 +1429,17 @@ func finish_chapter():
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_child(text_label("FRAGMENT RÉCUPÉRÉ",32))
 	if logbook:
-		panel.offset_top = -270
-		panel.offset_bottom = 270
-		var ending = text_label(logbook.story.ending,23)
+		panel.offset_top = -325
+		panel.offset_bottom = 325
+		var ending_key = voice.story_key(chapter,-1,"ending")
+		var ending = text_label(voice.text(ending_key,logbook.story.ending),23)
 		ending.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(ending)
+		ending.language = voice.language
+		var replay_ending = button("RÉÉCOUTER LA SCÈNE",func(): voice.play_keys([ending_key]))
+		replay_ending.add_theme_font_size_override("font_size",22)
+		col.add_child(replay_ending)
+		voice.play_keys([ending_key])
 	col.add_child(text_label(Realm.REWARDS[chapter]+" · %d/3" % realm.collected,23))
 	if chapter < 9:
 		col.add_child(button("MONDE SUIVANT",expedition.bind(chapter+1)))
@@ -1458,6 +1488,7 @@ func show_settings():
 		cfg.set_value("audio","enabled",on)
 		cfg.save(SAVE))
 	col.add_child(music)
+	build_voice_settings(col)
 	col.add_child(text_label("MISE À JOUR AUTOMATIQUE", 32))
 	col.add_child(text_label("Version installée : " + updates.installed_version(), 24))
 	var automatic = CheckButton.new()
@@ -1477,11 +1508,84 @@ func show_settings():
 	update_download_button = button("TÉLÉCHARGER L'APK OFFICIEL", updates.open_download)
 	update_download_button.add_theme_font_size_override("font_size",24)
 	col.add_child(update_download_button)
-	var help = text_label("Internet uniquement pour les mises à jour. Installation après confirmation Android. La signature doit rester identique pour préserver la progression.",22)
+	var help = text_label("Les voix intégrées fonctionnent hors connexion. Internet uniquement pour les mises à jour ou selon le moteur vocal Android choisi. Installation après confirmation Android. La signature doit rester identique pour préserver la progression.",22)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(help)
 	col.add_child(button("RETOUR", show_menu))
 	refresh_update_ui()
+
+func build_voice_settings(col):
+	col.add_child(HSeparator.new())
+	col.add_child(text_label("VOIX ET DIALOGUES",32))
+	var toggle = CheckButton.new()
+	toggle.name = "VoiceEnabled"
+	toggle.text = "Activer les dialogues parlés"
+	toggle.add_theme_font_size_override("font_size",24)
+	toggle.button_pressed = voice.enabled
+	toggle.toggled.connect(voice.set_enabled)
+	col.add_child(toggle)
+	var lang_title = text_label("Langue des voix et sous-titres",24)
+	col.add_child(lang_title)
+	var languages = OptionButton.new()
+	languages.name = "VoiceLanguage"
+	languages.custom_minimum_size = Vector2(0,75)
+	languages.add_theme_font_size_override("font_size",27)
+	languages.get_popup().add_theme_font_size_override("font_size",26)
+	for i in range(voice.LANGUAGES.size()):
+		languages.add_item(voice.NAMES[i],i)
+	languages.select(voice.LANGUAGES.find(voice.language))
+	languages.item_selected.connect(func(i): voice.set_language(voice.LANGUAGES[i]))
+	col.add_child(languages)
+	var ambient = CheckButton.new()
+	ambient.text = "Voix des habitants pendant l'exploration"
+	ambient.add_theme_font_size_override("font_size",22)
+	ambient.button_pressed = voice.ambient_enabled
+	ambient.toggled.connect(voice.set_ambient)
+	col.add_child(ambient)
+	var native = CheckButton.new()
+	native.text = "Préférer les voix Android si installées"
+	native.add_theme_font_size_override("font_size",22)
+	native.button_pressed = voice.prefer_native
+	native.toggled.connect(voice.set_native)
+	col.add_child(native)
+	var volume_label = text_label("Volume des voix : %d %%" % voice.volume,23)
+	col.add_child(volume_label)
+	var slider = HSlider.new()
+	slider.name = "VoiceVolume"
+	slider.custom_minimum_size.y = 42
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 5
+	slider.value = voice.volume
+	slider.value_changed.connect(func(value):
+		volume_label.text = "Volume des voix : %d %%" % int(value)
+		voice.set_volume(value))
+	col.add_child(slider)
+	var preview = HBoxContainer.new()
+	col.add_child(preview)
+	var play = button("TESTER LA VOIX",func(): voice.play_keys(["preview"]))
+	play.add_theme_font_size_override("font_size",23)
+	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview.add_child(play)
+	var stop = button("ARRÊTER",voice.stop)
+	stop.add_theme_font_size_override("font_size",23)
+	stop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview.add_child(stop)
+	voice_settings_status = text_label(voice.status,22)
+	voice_settings_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	voice_settings_status.custom_minimum_size.y = 72
+	col.add_child(voice_settings_status)
+	col.add_child(HSeparator.new())
+
+func refresh_voice_ui():
+	score.speech_duck = voice.busy()
+	if is_instance_valid(voice_caption):
+		voice_caption.language = voice.language
+		voice_caption.text = voice.current_speaker+" : "+voice.current_text
+		voice_caption.visible = voice.current_key!="" and not voice.current_text.is_empty()
+	if is_instance_valid(voice_settings_status):
+		voice_settings_status.text = voice.status if voice.current_text.is_empty() else voice.current_text
+		voice_settings_status.language = voice.language
 
 func refresh_update_ui():
 	if is_instance_valid(update_status):

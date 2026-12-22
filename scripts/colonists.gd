@@ -234,6 +234,7 @@ func think(a,g,pos,distance):
 	if a.activity=="flee" and a.stay>0: return
 	if a.human and distance<3.45 and a.cooldown<=0:
 		activity(a,"wave",2.4,p)
+		if g.car_mode=="": g.voice.ambient("greet_%d" % (int(a.id)%3))
 		a.turn=pos-p
 		a.cooldown=11.
 		return
@@ -252,6 +253,7 @@ func think(a,g,pos,distance):
 					var space=p.distance_squared_to(b.node.position)
 					if space>1. and space<8.4:
 						chat(a,b)
+						if distance<6.0 and g.car_mode=="": g.voice.ambient("chat")
 						return
 		var job=HUMAN_JOBS[a.step%6] if a.human else ANIMAL_JOBS[a.step%6]
 		if a.activity=="flee": job="watch" if a.human else "look"

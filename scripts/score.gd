@@ -8,6 +8,7 @@ var remaining = 0.0
 var chapter = 0
 var intensity = 0
 var enabled = true
+var speech_duck = false
 const MOTIFS = [
 	[0,7,3,10,7,5,3,2], [12,7,14,15,7,10,5,7], [0,1,7,8,3,1,7,5],
 	[7,12,10,15,7,5,3,10], [12,10,7,5,3,7,2,5], [14,15,12,7,10,8,5,3],
@@ -64,7 +65,7 @@ func play(kind, pitch = 0, db = -12):
 	cursor = (cursor+1)%voices.size()
 	voice.stream = notes[kind]
 	voice.pitch_scale = pow(2.0,pitch/12.0)
-	voice.volume_db = db
+	voice.volume_db = db-(10.0 if speech_duck else 0.0)
 	voice.play()
 
 func _process(delta):

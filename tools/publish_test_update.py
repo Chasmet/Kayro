@@ -1,4 +1,4 @@
-"""Publish 0.1.27 after validation, only if signing matches the previous public 0.1.26 APK."""
+"""Publish 0.1.28 after validation, only if signing matches the previous public 0.1.27 APK."""
 import hashlib
 import io
 import time
@@ -12,8 +12,8 @@ import urllib.error
 import zipfile
 
 API = "https://api.github.com/repos/Chasmet/Kayro"
-TAG = "v0.1.27"
-BASE_TAG = "v0.1.26"
+TAG = "v0.1.28"
+BASE_TAG = "v0.1.27"
 APK = pathlib.Path("build/KAYRO-debug.apk")
 TOKEN = os.environ["GH_TOKEN"]
 HEAD = os.environ["GITHUB_SHA"]
@@ -43,7 +43,7 @@ def signer(path):
 def main():
     # The baseline Android 14 test build drives the first quest, reloads the profile
     # and exercises the three cameras. Do not release if that test fails.
-    if TAG in ("v0.1.26", "v0.1.27"):
+    if TAG in ("v0.1.26", "v0.1.27", "v0.1.28"):
         for _ in range(60):
             run = json.loads(api(API+"/actions/runs/51058103487"))
             if run["status"] == "completed":
@@ -101,7 +101,7 @@ def main():
             raise RuntimeError("Unable to read APK package and version")
         return match.group(1), int(match.group(2)), match.group(3)
     old_id, new_id = identity(old), identity(APK)
-    if new_id != ("com.sync30.kayro", 28, "0.1.27") or old_id[0] != new_id[0]:
+    if new_id != ("com.sync30.kayro", 29, "0.1.28") or old_id[0] != new_id[0]:
         raise RuntimeError("Unexpected package or version")
     if live_tag != TAG and new_id[1] <= old_id[1]:
         raise RuntimeError("VersionCode must increase")
@@ -122,8 +122,8 @@ def main():
         raise RuntimeError("Existing incomplete release: inspect before retrying")
     release = json.loads(api(API + "/releases", json.dumps({
         "tag_name": TAG, "target_commitish": HEAD,
-        "name": "KAYRO 0.1.27 — Néox autonome",
-        "body": "Néox explore librement autour de Kayro, observe, renifle, se repose, salue les habitants et inspecte les reliques sans les collecter. Il ouvre la marche, évite les obstacles, revient lorsque Kayro s’éloigne et interrompt ses activités pour le combat. Les dix sauvegardes, le duel Wi-Fi et les interactions physiques sont conservés.",
+        "name": "KAYRO 0.1.28 — Voix et dialogues multilingues",
+        "body": "Doublage intégré hors connexion dans 7 langues : français, anglais, espagnol, japonais, chinois simplifié, arabe, coréen. 1316 répliques audio couvrent les 50 missions, introductions et fins des 10 mondes, les boss et les habitants. Sous-titres localisés, replay, volume, choix de voix Android en option. Néox autonome, dix sauvegardes et duel Wi-Fi conservés.",
         "draft": True, "prerelease": False
     }).encode(), "POST"))
     upload = release["upload_url"].split("{")[0] + "?name=KAYRO.apk"

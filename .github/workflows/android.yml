@@ -59,8 +59,40 @@ jobs:
           export/android/debug_keystore_pass = "android"
           SETTINGS
           mkdir -p build
+      - name: Prepare seven-language offline voice bank
+        shell: bash
+        run: |
+          set -eo pipefail
+          if ! command -v python3 >/dev/null || ! command -v espeak-ng >/dev/null || ! command -v ffmpeg >/dev/null; then
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 espeak-ng ffmpeg
+          fi
+          python3 tools/voice_catalog.py --check
+      - uses: actions/cache@v4
+        id: voice-bank
+        with:
+          path: assets/voice_audio
+          key: kayro-voice-bank-v1-${{ hashFiles('assets/voice_text/catalog.json', 'tools/generate_voices.py') }}
+      - name: Render and authenticate all offline dialogue clips
+        shell: bash
+        run: |
+          set -eo pipefail
+          if [ "${{ steps.voice-bank.outputs.cache-hit }}" != "true" ]; then
+            python3 tools/generate_voices.py --jobs 4
+          fi
+          python3 tools/generate_voices.py --check-only
       - name: Import
         run: godot --headless --editor --path . --import
+      - name: Validate seven languages, 1316 voice clips and dialogue lifecycle
+        shell: bash
+        run: |
+          set -eo pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          export KAYRO_VOICE_BANK=yes
+          timeout 150 godot --headless --fixed-fps 60 --script tests/voice_smoke.gd 2>&1 | tee /tmp/voices.log
+          grep -q 'KAYRO_VOICE_AUDIO_OK 1316' /tmp/voices.log
+          grep -q KAYRO_VOICE_SMOKE_OK /tmp/voices.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/voices.log || exit 1
       - name: Test ten saves, legacy import and two local peers
         shell: bash
         run: |
@@ -236,11 +268,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.27
+      - name: Publish compatible test update v0.1.28
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.27"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.28"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py

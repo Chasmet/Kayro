@@ -16,6 +16,14 @@ jobs:
         run: sh tools/prepare.sh
       - name: Import project
         run: godot --headless --editor --path . --import
+      - name: Validate multilingual dialogue catalogue and settings
+        shell: bash
+        run: |
+          set -eo pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          timeout 120 godot --headless --fixed-fps 60 --script tests/voice_smoke.gd 2>&1 | tee /tmp/voices.log
+          grep -q KAYRO_VOICE_SMOKE_OK /tmp/voices.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/voices.log || exit 1
       - name: Validate Néox autonomous exploration and combat recall
         shell: bash
         run: |
