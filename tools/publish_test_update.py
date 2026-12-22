@@ -1,4 +1,4 @@
-"""Publish 0.1.17 after validation, only if signing matches the previous public 0.1.16 APK."""
+"""Publish 0.1.18 after validation, only if signing matches the previous public 0.1.17 APK."""
 import hashlib
 import io
 import time
@@ -12,8 +12,8 @@ import urllib.error
 import zipfile
 
 API = "https://api.github.com/repos/Chasmet/Kayro"
-TAG = "v0.1.17"
-BASE_TAG = "v0.1.16"
+TAG = "v0.1.18"
+BASE_TAG = "v0.1.17"
 APK = pathlib.Path("build/KAYRO-debug.apk")
 TOKEN = os.environ["GH_TOKEN"]
 HEAD = os.environ["GITHUB_SHA"]
@@ -48,7 +48,7 @@ def main():
             target.write(chunk)
     if signer(old) != signer(APK):
         raise RuntimeError("Signing mismatch: not publishing an incompatible update")
-    print("Signing certificate matches public test version 0.1.16.")
+    print("Signing certificate matches public test version 0.1.17.")
     try:
         existing = json.loads(api(API + "/releases/tags/" + TAG))
     except urllib.error.HTTPError as ex:
@@ -62,8 +62,8 @@ def main():
         raise RuntimeError("Existing incomplete release: inspect before retrying")
     release = json.loads(api(API + "/releases", json.dumps({
         "tag_name": TAG, "target_commitish": HEAD,
-        "name": "KAYRO 0.1.17 — Progression RPG",
-        "body": "Progression RPG hors ligne : niveau zéro, chaque ennemi vaincu donne au moins un niveau, dix boss de niveau 10 à 100. Barres de vie, expérience, endurance et Néox ; niveaux des ennemis, patrouilles et tactiques ; profil, crédits, noyaux rares, équipement et sauvegarde. Mise à jour compatible avec la signature et la progression antérieures. Les dix mondes, les vues et les véhicules sont conservés.",
+        "name": "KAYRO 0.1.18 — Les Chroniques de l’Aurore",
+        "body": "Cinquante quêtes dans dix vallées agrandies. Villages, forêts, grottes, ruines et sanctuaires. Journal, dialogues, objets équipés automatiquement, sauvegarde des étapes, défense et escorte, nouvelles tactiques de Néox et des adversaires. Utilise le bouton Journal en jeu.",
         "draft": True, "prerelease": False
     }).encode(), "POST"))
     upload = release["upload_url"].split("{")[0] + "?name=KAYRO.apk"

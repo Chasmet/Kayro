@@ -1,0 +1,42 @@
+
+func _qa_pause(ms):
+	var end_time=Time.get_ticks_msec()+ms
+	while Time.get_ticks_msec()<end_time: await get_tree().process_frame
+
+func _qa_android():
+	if not OS.has_feature("android"): return
+	await _qa_pause(1500)
+	expedition(0)
+	await _qa_pause(1400)
+	var t = Time.get_ticks_msec()
+	var frames = Engine.get_frames_drawn()
+	move_touch = Vector2(0,-.8)
+	await _qa_pause(4300)
+	move_touch=Vector2.ZERO
+	print("KAYRO_METRICS fps=",1000.0*(Engine.get_frames_drawn()-frames)/maxi(1,Time.get_ticks_msec()-t)," position=",player.position," floor=",player.is_on_floor()," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	player.position=logbook.hub+Vector3(0,.15,2)
+	player.velocity=Vector3.ZERO
+	update_camera(1)
+	await _qa_pause(4100)
+	logbook.interact()
+	await _qa_pause(4300)
+	logbook.begin()
+	await _qa_pause(1100)
+	for id in range(3):
+		player.position=logbook.markers[id].global_position+Vector3.UP*.15
+		logbook.interact()
+		await _qa_pause(500)
+	await _qa_pause(2200)
+	logbook.close_page()
+	open_journal()
+	await _qa_pause(5500)
+	logbook.close_page()
+	var profile=RPG.new()
+	profile.load_profile()
+	if profile.journey(0).index==1 and profile.credits==12: print("KAYRO_ANDROID_SAVED")
+	player.position=valley.site(1)+Vector3(0,.3,2.1)
+	update_camera(1)
+	cycle_view()
+	await _qa_pause(5000)
+	cycle_view()
+	print("KAYRO_ANDROID_VIEWS")
