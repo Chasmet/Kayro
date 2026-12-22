@@ -72,6 +72,7 @@ static func release_asset(data: Dictionary, installed: String) -> Dictionary:
 	return {}
 
 func check():
+	if OS.has_feature("play_store"): return
 	if checking:
 		return
 	checking = true
@@ -117,6 +118,7 @@ func _completed(result: int, code: int, _headers: PackedStringArray, body: Packe
 	changed.emit()
 
 func open_download():
+	if OS.has_feature("play_store"): return
 	if download_url.is_empty() or not download_url.begins_with(DOWNLOAD_PREFIX):
 		return
 	if OS.shell_open(download_url) != OK:

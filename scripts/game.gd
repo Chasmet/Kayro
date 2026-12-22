@@ -16,6 +16,7 @@ const HERO_PATH = "res://assets/characters/main/kayro.glb"
 const ENEMY_PATH = "res://assets/characters/enemies/krazek.glb"
 const COMPANION_PATH = "res://assets/characters/main/neox.glb"
 const TouchControls = preload("res://scripts/touch_controls.gd")
+const Locale = preload("res://scripts/localization.gd")
 const UpdateService = preload("res://scripts/update_service.gd")
 const SAVE = "user://kayro.cfg"
 const GRAVITY = 22.0
@@ -167,6 +168,7 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED and effects: effects.checkpoint_save()
 
 func _ready():
+	Locale.setup()
 	# Probe a volume, so a pole just beside the viewing ray cannot cover Kayro.
 	camera_volume.radius = .52
 	camera_sweep.shape = camera_volume
@@ -189,7 +191,7 @@ func _ready():
 	if ResourceLoader.exists(ENEMY_PATH):
 		enemy_scene = load(ENEMY_PATH) as PackedScene
 	show_menu()
-	if updates.auto_check and DisplayServer.get_name() != "headless":
+	if not OS.has_feature("play_store") and updates.auto_check and DisplayServer.get_name() != "headless":
 		updates.check()
 
 func clear_game():
@@ -268,14 +270,14 @@ func text_label(value: String, size: int) -> Label:
 	l.add_theme_constant_override("shadow_offset_y",2)
 	l.add_theme_constant_override("outline_size",5)
 	l.add_theme_color_override("font_outline_color",Color(.02,.04,.09,.75))
-	l.text = value
+	l.text = Locale.t(value)
 	l.add_theme_font_size_override("font_size", size)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return l
 
 func button(value: String, callback: Callable) -> Button:
 	var b = Button.new()
-	b.text = value
+	b.text = Locale.t(value)
 	b.custom_minimum_size = Vector2(0, 78)
 	b.add_theme_font_size_override("font_size", 28)
 	b.add_theme_stylebox_override("normal", style(Color("#183c54")))
@@ -360,7 +362,7 @@ func show_menu():
 	column.add_child(text_label("LES FRAGMENTS DE L'INFINI", 28))
 	if slots.warning: column.add_child(text_label(slots.warning,20))
 	if slots.current:
-		column.add_child(button("CONTINUER  ·  %02d  ·  Niv. %d" % [slots.current,rpg.level],func(): expedition(rpg.resume)))
+		column.add_child(button(Locale.t("CONTINUER  ·  %02d  ·  Niv. %d") % [slots.current,rpg.level],func(): expedition(rpg.resume)))
 	column.add_child(button("NOUVELLE PARTIE",slots.show.bind(self,true)))
 	column.add_child(button("MES PARTIES  ·  10 cases",slots.show.bind(self)))
 	column.add_child(button("MULTIJOUEUR  ·  Duel Wi-Fi",func():
@@ -369,14 +371,26 @@ func show_menu():
 		duel.lobby(self)))
 	if slots.current:
 		column.add_child(button("CHAPITRES", show_chapters))
-		column.add_child(button("PROFIL  ·  Niveau %d" % rpg.level, show_rpg_profile))
+		column.add_child(button(Locale.t("PROFIL  ·  Niveau %d") % rpg.level, show_rpg_profile))
 	column.add_child(button("RÉGLAGES", show_settings))
+	column.add_child(button("LANGUE", show_languages))
 	column.add_child(button("COMMANDES", func(): show_help()))
-	column.add_child(text_label("Version " + updates.installed_version() + "  •  Solo et réseau local", 21))
+	column.add_child(text_label(Locale.t("Version %s  •  Solo et réseau local") % updates.installed_version(), 21))
 	update_menu_notice = text_label("", 20)
 	update_menu_notice.modulate = Color("#6deaff")
 	column.add_child(update_menu_notice)
 	refresh_update_ui()
+
+func show_languages():
+	var col = menu_page("LANGUE")
+	for i in range(Locale.CODES.size()):
+		var code = Locale.CODES[i]
+		var item = button(Locale.NAMES[i],func():
+			if Locale.choose(code): show_menu()
+		)
+		item.modulate = Color("7cf5ff") if Locale.normalize(TranslationServer.get_locale()) == code else Color.WHITE
+		col.add_child(item)
+	col.add_child(button("RETOUR",show_menu))
 
 func show_help():
 	show_menu()
@@ -416,7 +430,7 @@ func show_chapters():
 	scroll.add_child(col)
 	col.add_child(text_label("SYSTÈME SOLAIRE", 40))
 	for i in range(CHAPTERS.size()):
-		var b = button("%02d  ·  %s   /   %s" % [i+1, CHAPTERS[i][0],CHAPTERS[i][4]], expedition.bind(i))
+		var b = button("%02d  ·  %s   /   %s" % [i+1, Locale.t(CHAPTERS[i][0]),Locale.t(CHAPTERS[i][4])], expedition.bind(i))
 		b.text += "  ·  %d/5" % rpg.journey(i).index
 		b.add_theme_font_size_override("font_size",21)
 		b.disabled = i > unlocked
@@ -457,6 +471,9 @@ func box(parent: Node3D, position: Vector3, size: Vector3, color: Color, solid =
 	return node
 
 func expedition(index: int):
+	if OS.has_feature("play_store") and index > 0:
+		show_unlock_preview()
+		return
 	rpg.resume = index
 	start_chapter(index)
 	valley = preload("res://scripts/valley.gd").new()
@@ -472,7 +489,20 @@ func expedition(index: int):
 	scout.goal = scout.body.position
 	update_camera(1)
 
+func show_unlock_preview():
+	var col = menu_page("Niveau 1 gratuit")
+	var info = text_label("Les chapitres suivants seront disponibles après déblocage.",24)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(info)
+	var state = text_label("Achat encore indisponible dans cette version de test.",22)
+	state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(state)
+	col.add_child(button("RETOUR",show_menu))
+
 func start_chapter(index: int):
+	if OS.has_feature("play_store") and index > 0:
+		show_unlock_preview()
+		return
 	clear_game()
 	chapter = clampi(index,0,9)
 	realm = Realm.new()
@@ -870,12 +900,12 @@ func build_hud():
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var line = HBoxContainer.new()
 	top.add_child(line)
-	level_badge=text_label("NIVEAU %d" % rpg.level,32)
+	level_badge=text_label(Locale.t("NIVEAU %d") % rpg.level,32)
 	level_badge.custom_minimum_size.x=227
 	level_badge.modulate=Color("ffdc83")
 	level_badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	line.add_child(level_badge)
-	hud=text_label("%02d  ·  %s" % [chapter+1,CHAPTERS[chapter][0]],23)
+	hud=text_label("%02d  ·  %s" % [chapter+1,Locale.t(CHAPTERS[chapter][0])],23)
 	hud.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	hud.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	hud.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -956,7 +986,7 @@ func build_hud():
 	refresh_rpg_meters()
 
 func refresh_view():
-	view_button.text = ["VUE · SUIVI","VUE · 1re P.","VUE · LARGE"][perspective]
+	view_button.text = Locale.t(["VUE · SUIVI","VUE · 1re P.","VUE · LARGE"][perspective])
 
 func cycle_view():
 	perspective = (perspective+1)%3
@@ -1359,14 +1389,14 @@ func refresh_combat_hud():
 	if boss_meter.visible:
 		boss_meter.max_value = mobs[0].max_hp
 		boss_meter.value = mobs[0].hp
-		hud.text = "BOSS %d/%d · Niveau %d" % [maxi(int(mobs[0].hp),0),mobs[0].max_hp,mobs[0].level]
+		hud.text = Locale.t("BOSS %d/%d · Niveau %d") % [maxi(int(mobs[0].hp),0),mobs[0].max_hp,mobs[0].level]
 	elif not mobs.is_empty():
 		var foe = EnemyMeter.layout_group(mobs,camera,player.global_position)
-		hud.text = "ENNEMIS %d  ·  Niveau %d" % [mobs.size(),foe.level]
+		hud.text = Locale.t("ENNEMIS %d  ·  Niveau %d") % [mobs.size(),foe.level]
 		if foe.state in ["flanc","repli","esquive","recherche","assaut","interception"]:
 			hud.text += "  ·  "+foe.state.capitalize()
 	else:
-		hud.text = "%02d  ·  %s" % [chapter+1, CHAPTERS[chapter][0].to_upper()]
+		hud.text = "%02d  ·  %s" % [chapter+1, Locale.t(CHAPTERS[chapter][0]).to_upper()]
 	if rpg_refresh<=0.0:
 		refresh_rpg_meters()
 		rpg_refresh = .075
@@ -1437,7 +1467,7 @@ func show_settings():
 	scroll.add_child(col)
 	col.add_child(text_label("RÉGLAGES", 44))
 	var quality = CheckButton.new()
-	quality.text = "Mode léger · sans ombres, décor réduit"
+	quality.text = Locale.t("Mode léger · sans ombres, décor réduit")
 	quality.add_theme_font_size_override("font_size",25)
 	quality.button_pressed = economy
 	quality.toggled.connect(func(on):
@@ -1448,7 +1478,7 @@ func show_settings():
 		cfg.save(SAVE))
 	col.add_child(quality)
 	var music = CheckButton.new()
-	music.text = "Musique et effets sonores"
+	music.text = Locale.t("Musique et effets sonores")
 	music.add_theme_font_size_override("font_size",26)
 	music.button_pressed = score.enabled
 	music.toggled.connect(func(on):
@@ -1458,10 +1488,15 @@ func show_settings():
 		cfg.set_value("audio","enabled",on)
 		cfg.save(SAVE))
 	col.add_child(music)
+	col.add_child(button("LANGUE",show_languages))
+	if OS.has_feature("play_store"):
+		col.add_child(text_label("Mises à jour via Google Play",24))
+		col.add_child(button("RETOUR",show_menu))
+		return
 	col.add_child(text_label("MISE À JOUR AUTOMATIQUE", 32))
-	col.add_child(text_label("Version installée : " + updates.installed_version(), 24))
+	col.add_child(text_label(Locale.t("Version installée : %s") % updates.installed_version(), 24))
 	var automatic = CheckButton.new()
-	automatic.text = "Vérifier au démarrage"
+	automatic.text = Locale.t("Vérifier au démarrage")
 	automatic.add_theme_font_size_override("font_size",26)
 	automatic.custom_minimum_size = Vector2(0,84)
 	automatic.button_pressed = updates.auto_check
@@ -1926,7 +1961,7 @@ func set_rpg_meter(key: String, title: String, value: float, maximum: float):
 	rpg_bars[key].value = clampf(value,0,maximum)
 
 func refresh_rpg_meters():
-	level_badge.text = "NIVEAU %d" % rpg.level
+	level_badge.text = Locale.t("NIVEAU %d") % rpg.level
 	set_rpg_meter("vie","KAYRO  ·  Vie %d/%d" % [maxi(hp,0),rpg.max_hp()],hp,rpg.max_hp())
 	set_rpg_meter("xp","Niveau maximum" if rpg.level>=1000 else "Expérience  %d/100" % rpg.xp,100 if rpg.level>=1000 else rpg.xp,100)
 	set_rpg_meter("endurance","ENDURANCE %d/%d" % [roundi(stamina),rpg.max_stamina()],stamina,rpg.max_stamina())

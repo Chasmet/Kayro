@@ -1,5 +1,7 @@
 extends Control
 
+const Locale = preload("res://scripts/localization.gd")
+
 signal look(delta: Vector2)
 var look_id = -1
 var protected_controls: Array[Control] = []
@@ -112,9 +114,12 @@ func _draw():
 		style.set_border_width_all(2)
 		style.border_color = Color("#82d5d5")
 		draw_style_box(style,rect)
-		var label = label_for(action)
+		var label = Locale.t(label_for(action))
 		var font_size = 21 if action == "double_kick" or action == "dodge" else 23
 		var text_width = font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+		while text_width > rect.size.x - 12 and font_size > 13:
+			font_size -= 1
+			text_width = font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
 		var center_button = rect.get_center()
 		draw_string(font,center_button+Vector2(-text_width/2, -3 if action in ["attack","kick"] else 7),label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color.WHITE)
 		if action in ["attack","kick"]:
