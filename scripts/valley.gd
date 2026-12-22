@@ -160,10 +160,11 @@ func distance_path(x,z):
 	return minf(absf(x-path_x(z,-1)),absf(x-path_x(z,1)))
 
 func height(x: float,z: float):
-	var t = z/length
-	var hill = smoothstep(7,29,z)*(1.0-smoothstep(length-28,length-15,z))
-	var away = smoothstep(3,20,distance_path(x,z))*smoothstep(2,7,absf(x))*smoothstep(4,17,crossroads(x,z))
-	var base = bed(z)
+	return elevation(x,z,distance_path(x,z),crossroads(x,z),bed(minf(z,sites[0].z)))
+
+func elevation(x: float,z: float,path_dist: float,junction: float,base: float):
+	var hill = smoothstep(7,29,z)
+	var away = smoothstep(3,20,path_dist)*smoothstep(2,7,absf(x))*smoothstep(4,17,junction)
 	var noise = height_noise.get_noise_2d(x,z)
 	var relief = 3+noise*6.7
 	match c:
@@ -207,10 +208,16 @@ func build_land(g):
 	var vertices = PackedVector3Array()
 	var colors = PackedColorArray()
 	for z in range(6,int(length)+11,2):
+		# Both paths and the plateau depend only on the row. The car starts level.
+		var left = path_x(z,-1)
+		var right = path_x(z,1)
+		var base = bed(minf(z,sites[0].z))
 		for x in range(-bounds_x,bounds_x+1,2):
-			var p = point(x,z)
+			var distance = minf(absf(x-left),absf(x-right))
+			var junction = crossroads(x,z)
+			var p = Vector3(x,elevation(x,z,distance,junction,base),z)
 			vertices.append(p)
-			var path_d = minf(minf(distance_path(x,z),crossroads(x,z)),absf(x) if c in [3,6,7,9] else 200.)
+			var path_d = minf(minf(distance,junction),absf(x) if c in [3,6,7,9] else 200.)
 			var cavity = (1.0-smoothstep(6,13,absf(x-sites[2].x)))*(1.0-smoothstep(4,9,absf(z-sites[2].z)))
 			colors.append(Color(1.0-smoothstep(2.1,4.7,path_d),cavity,smoothstep(-.4,.8,p.y)))
 	var rows = int(vertices.size()/stride)
@@ -411,14 +418,19 @@ func tick(g,dt):
 		wind_timer -= dt
 		if wind_timer<=0:
 			wind_timer = 1.15
-			g.score.play(6,2*sin(g.elapsed),-23)
+			g.score.play(6,[0,4,-3,6,1,7,-9,9,-7,-5][c]+2*sin(g.elapsed),-24)
+			if not g.score.intensity:
+				# Use different textures along exposed ridges, the vents and the wharf.
+				if c in [1,4,5]: g.score.play(7,3*sin(g.elapsed)+c,-28)
+				elif c in [6,8]: g.score.play(4,-14,-30)
+				elif c in [7,9]: g.score.play(0,c+8,-31)
 			var shore = Vector2(pos.x,pos.z-span).length()
 			if c in [1,4,5] and shore<32: g.score.play(7,1,-17-shore*.7)
 		if g.car_mode=="" and g.player.is_on_floor():
 			step_distance += Vector2(g.player.velocity.x,g.player.velocity.z).length()*dt
 			if step_distance>1.55:
 				step_distance = 0
-				g.score.play(8,-3+2*sin(12*g.elapsed),-28 if g.crouching else -20)
+				g.score.play(8,[1,-6,-8,5,-4,7,-2,-9,0,9][c]+2*sin(12*g.elapsed),-28 if g.crouching else -20)
 	if leviathan:
 		var t = g.elapsed*.45
 		leviathan.position = Vector3(3.85+1.7*sin(t),-1.62+.44*sin(3*t),span-31+4*cos(t))
@@ -468,7 +480,7 @@ func tick(g,dt):
 	if pos.z<length*.48 and stage==0 and g.player.is_on_floor():
 		stage = 1
 		g.checkpoint = pos+Vector3.UP*.3
-		g.notify("Point de contrôle · Rejoins les arches",2)
+		g.notify("Point de contrôle enregistré",2)
 	if pos.z<6 and stage<2 and (not g.logbook or g.logbook.index==5):
 		stage = 2
 		g.checkpoint = Vector3(0,.35,3)

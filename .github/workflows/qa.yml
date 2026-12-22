@@ -77,7 +77,7 @@ jobs:
             adb shell settings put secure immersive_mode_confirmations confirmed
             adb install -r qa.apk
             adb shell monkey -p com.sync30.kayro 1
-            for i in $(seq -w 1 128); do sleep 2; adb exec-out screencap -p > "$i.png"; if adb logcat -d -s godot | grep -q "PLANET_VIEW 9"; then break; fi; done
+            for i in $(seq -w 1 175); do sleep 2; adb exec-out screencap -p > "$i.png"; if adb logcat -d -s godot | grep -q "PLANET_VIEW 9"; then break; fi; done
             adb shell dumpsys meminfo com.sync30.kayro | head -38
             adb logcat -d -s godot AndroidRuntime > android.log
             grep -E 'KAYRO_|PLANET_VIEW|ERROR|OpenGL API|Exception' android.log | tail -50

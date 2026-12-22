@@ -63,3 +63,17 @@ static func bed(c,z,length):
 		7: return 7+5*sin(z*.031)+1.4*sin(z*.086)
 		8: return 2+3.1*smoothstep(.12,.18,t)+3.6*smoothstep(.36,.43,t)-5*smoothstep(.62,.76,t)
 		_: return 6-4*cos(t*TAU*2)
+
+# Short names are shared by the compass, map and journal on portrait displays.
+const PLACES = [
+	["Le Chantier","Antennes","La Soute","Épaves","Le Radar"],
+	["Canopée","Séquoias","Racines","Ponts brisés","L’Arbre-mère"],
+	["Médina","Cactus","Le Puits","Obélisques","Solstice"],
+	["Bloc Zéro","Relais","Le Métro","Vieux quai","La Flèche"],
+	["Le Port","Palmeraie","Grotte bleue","Récifs","Le Phare"],
+	["Le Refuge","Sapinière","Crevasse","Balises","Le Dôme"],
+	["Les Forges","Évents","La Mine","Scories","Le Four"],
+	["L’Escale","Îlots","Géode","Satellites","L’Orbite"],
+	["Remparts","Capteurs","Casemates","Bastion","Donjon"],
+	["L’Agora","Prismes","La Voûte","Vestiges","Le Trône"]
+]

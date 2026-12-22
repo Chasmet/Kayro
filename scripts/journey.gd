@@ -1,7 +1,7 @@
 extends RefCounted
 
 const BOOK = preload("res://scripts/chronicles.gd")
-const SITES = ["Village", "Forêt", "Grotte", "Ruines", "Sanctuaire"]
+var places: Array
 const COUNTS = {"collect":3,"rescue":2,"guard":3,"hunt":3,"signal":3,"explore":2,"escort":2}
 const VERBS = {"collect":"Ramasser","rescue":"Briser le verrou","signal":"Accorder","explore":"Examiner","escort":"Valider l’étape"}
 const ORDERS = [[1,2,0],[2,0,1],[0,2,1],[2,1,0],[1,0,2]]
@@ -33,6 +33,7 @@ var route_map = preload("res://scripts/route_map.gd")
 
 func setup(game):
 	g = game
+	places = g.valley.Atlas.PLACES[g.chapter]
 	story = BOOK.STORIES[g.chapter]
 	var record = g.rpg.journey(g.chapter)
 	index = record.index
@@ -66,7 +67,7 @@ func setup(game):
 		g.car_spawn = g.car.position
 	rebuild()
 	restore_route()
-	g.notify(g.valley.Atlas.TITLES[g.chapter]+"   ·   "+("Journal mis à jour" if index else "Rejoins le village"),4)
+	g.notify(g.valley.Atlas.TITLES[g.chapter]+"   ·   "+("Journal mis à jour" if index else places[0]),4)
 
 # Track relic IDs rather than their collection order. A lost fight restarts its wave.
 func save_route():
@@ -356,13 +357,13 @@ func tick(dt):
 	next_ui=.10
 	if npc_anim: npc_anim.active = dist<42
 	target = hub
-	var label = SITES[index]+" • "+q.npc
+	var label = places[index]+" • "+q.npc
 	var prompt = false
 	var walking = g.car_mode==""
 	if not started:
 		if hub.x!=0 and absf(p.z-hub.z)>9 and absf(p.x-hub.x)>11:
 			target = g.valley.point(g.valley.path_x(hub.z,signf(hub.x)),hub.z)
-			label = "Vers "+SITES[index]+" • bifurcation"
+			label = "Vers "+places[index]+" • bifurcation"
 		if index>0:
 			var prior=g.valley.site(index-1)
 			if absf(prior.x)>20 and absf(p.z-prior.z)<9 and absf(p.x-prior.x)<13:
@@ -446,6 +447,7 @@ func show_page(mode):
 		var chart = route_map.new()
 		chart.custom_minimum_size = Vector2(0,270)
 		chart.valley=g.valley
+		chart.legend=places
 		chart.progress=index
 		chart.hero=g.player.position
 		chart.vehicle=g.car.position
@@ -455,7 +457,7 @@ func show_page(mode):
 			var entry = story.quests[i]
 			col.add_child(HSeparator.new())
 			var state = "ACCOMPLIE" if i<index else ("EN COURS" if started else "À REJOINDRE") if i==index else "À VENIR"
-			paragraph(col,"%02d   %s   ·   %s" % [i+1,SITES[i].to_upper(),state],19,MINT if i<index else GOLD if i==index else Color("94a8c0"))
+			paragraph(col,"%02d   %s   ·   %s" % [i+1,places[i].to_upper(),state],19,MINT if i<index else GOLD if i==index else Color("94a8c0"))
 			paragraph(col,entry.name,27)
 			if i==index:
 				if started:
@@ -476,12 +478,12 @@ func show_page(mode):
 		paragraph(col,q.name,40,GOLD)
 		if mode=="brief" and not index: paragraph(col,story.intro,24)
 		col.add_child(HSeparator.new())
-		paragraph(col,q.npc.to_upper()+"    /    "+SITES[number],23,MINT)
+		paragraph(col,q.npc.to_upper()+"    /    "+places[number],23,MINT)
 		if mode=="reward":
 			paragraph(col,q.done,30)
 			paragraph(col,"MISSION ACCOMPLIE",22,MINT)
 			paragraph(col,reward_text(number),25,GOLD)
-			paragraph(col,"Prochaine étape • "+(SITES[index]+" · "+current().npc if index<5 else "Le sceau est ouvert. Rejoins les arènes."),24)
+			paragraph(col,"Prochaine étape • "+(places[index]+" · "+current().npc if index<5 else "Le sceau est ouvert. Rejoins les arènes."),24)
 		else:
 			paragraph(col,q.line,28)
 			paragraph(col,"KAYRO",22,GOLD)

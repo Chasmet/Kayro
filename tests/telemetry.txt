@@ -50,5 +50,6 @@ func _qa_android():
 		pitch=-.035
 		update_camera(1)
 		refresh_view()
+		ui.visible=false
 		await _qa_pause(5100)
 		print("PLANET_VIEW ",id)
