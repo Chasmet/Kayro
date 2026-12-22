@@ -52,7 +52,7 @@ func init(g):
 	for a in [["dirt",dirt,"diff"],["stone","rocks_ground_01","diff"],["relief",dirt,"nor_gl"],["rock_relief","rocks_ground_01","nor_gl"],["rough",dirt,"rough"]]:
 		ground.set_shader_parameter(a[0],texture(a[1],a[2]))
 	ground.set_shader_parameter("tint",Color(CLIMATES[c]).lightened(.2))
-	ground.set_shader_parameter("snow",.82 if c==5 else 0.0)
+	ground.set_shader_parameter("snow",.62 if c==5 else 0.0)
 	stone = mineral("rock_wall_02")
 	wall = mineral("mossy_brick")
 	var env = g.world.find_children("*","WorldEnvironment",false,false)[0].environment
@@ -62,7 +62,14 @@ func init(g):
 	sky.set_shader_parameter("haze",Color("c4d6db").lerp(g.CHAPTERS[c][2],.14))
 	sky.set_shader_parameter("cloud_map",g.realm.surface.get_shader_parameter("grain"))
 	env.sky.sky_material = sky
-	env.fog_density = .0046
+	env.ambient_light_sky_contribution = 0.0
+	env.ambient_light_energy = .31
+	env.tonemap_exposure = .79
+	env.fog_density = .0032
+	var suns = g.world.find_children("*","DirectionalLight3D",false,false)
+	suns[0].light_energy = .76
+	suns[1].light_energy = .18
+	g.get_viewport().scaling_3d_scale = .65 if eco else .89
 	env.fog_light_color = Color("c2d5dd").lerp(g.CHAPTERS[c][2],.16)
 	g.camera.far = 370
 	g.world.find_children("*","DirectionalLight3D",false,false)[0].directional_shadow_max_distance = 51
@@ -163,6 +170,8 @@ func build_land(g):
 		edge.get_child(0).material_override = stone
 
 func batch(key,shape,pos,scale,angles=Vector3.ZERO):
+	if key not in ["ridge","masonry"] and not key.begins_with("grass"):
+		key += "_"+str(int(pos.z/36))
 	if not batches.has(key):
 		batches[key] = []
 		shapes[key] = shape
@@ -177,6 +186,10 @@ func flush():
 		mm.instance_count = batches[key].size()
 		for i in range(mm.instance_count): mm.set_instance_transform(i,batches[key][i])
 		inst.multimesh = mm
+		if key.begins_with("grass") or key.begins_with("stones"):
+			inst.visibility_range_end = 42 if eco else 61
+		elif key not in ["ridge","masonry"]:
+			inst.visibility_range_end = 70 if eco else 104
 		if key.begins_with("grass") or key=="ridge": inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(inst)
 	batches.clear()
@@ -221,12 +234,12 @@ func decorate(g):
 	var saved_seed = rng.state
 	var ridge = peak()
 	rng.state = saved_seed
-	for i in range(130):
-		var a = TAU*i/130
+	for i in range(72):
+		var a = TAU*i/72
 		var radius = rng.randf_range(103,178)
 		var pos = Vector3(sin(a)*radius,-12,cos(a)*(radius+65)+length*.5)
 		var h = rng.randf_range(25,94)
-		batch("ridge",ridge,pos,Vector3(42,h*2,39),Vector3(.1,a,rng.randf_range(-.38,.38)))
+		batch("ridge",ridge,pos,Vector3(66,h*1.52,57),Vector3(.1,a,rng.randf_range(-.38,.38)))
 	for i in range(250 if eco else 570):
 		var x = rng.randf_range(-53,53)
 		var z = rng.randf_range(11,length-13)

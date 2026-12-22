@@ -310,7 +310,7 @@ func show_help():
 	var col = VBoxContainer.new()
 	panel.add_child(col)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	var info = text_label("COMMANDES\n\nFlèches : déplacement\nSAUT : double saut\nPOING / PIED : alternance G/D\nCOUPS : choix et double pied\nESQUIVE : gauche / centre / droite\nAvance vers les parcours signalés : auto\nPouvoir au-dessus du joystick · R sur PC\n3 anneaux = frappes renforcées\nPC : ZQSD / WASD, espace, F, C, Maj", 25)
+	var info = text_label("COMMANDES\n\nFlèches : déplacement\nSAUT : double saut\nPOING / PIED : alternance G/D\nCOUPS : choix et double pied\nESQUIVE : gauche / centre / droite\nVue : bouton VUE · Glisse pour regarder\nPouvoir au-dessus du joystick · R sur PC\n3 anneaux = frappes renforcées\nPC : ZQSD / WASD, espace, F, C, Maj", 25)
 	col.add_child(info)
 	col.add_child(button("RETOUR", show_menu))
 

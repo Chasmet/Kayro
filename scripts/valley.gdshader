@@ -16,8 +16,8 @@ void fragment(){
  float mixval=smoothstep(.15,.83,s+rock.g*.38-grass.r*.24);
  float stain=texture(dirt,uv*.11).r;
  vec3 base=mix(grass*tint,rock,mixval);
- ALBEDO=mix(base*(.79+stain*.76),vec3(.77,.85,.94),snow*smoothstep(.15,.6,stain+.46-s));
- ROUGHNESS=clamp(texture(rough,uv).r+.09-.38*s,.22,1.);
+ ALBEDO=.72*mix(base*(.79+stain*.76),vec3(.77,.85,.94),snow*smoothstep(.15,.6,stain+.46-s));
+ ROUGHNESS=clamp(texture(rough,uv).r+.14-.22*s,.42,1.);
  NORMAL_MAP=mix(texture(relief,uv).rgb,texture(rock_relief,uv*.7).rgb,mixval);
- NORMAL_MAP_DEPTH=1.1;
+ NORMAL_MAP_DEPTH=.68;
 }
