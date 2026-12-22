@@ -284,6 +284,7 @@ func build_land(g):
 		surface.set_shader_parameter("zone",c)
 		var pool = g.mesh(root,water,Vector3(0,-.69 if c in [1,4,5] else (-7 if c in [7,9] else -1.6),length*.5 if ocean else span),surface)
 		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if c==5: ice_shelves()
 		for i in range(-5,6):
 			var block = g.box(root,Vector3(i*2,bed(span)-.55,span),Vector3(2.01,1.14,4),Color.WHITE,true)
 			block.get_child(0).material_override = wall
@@ -291,6 +292,26 @@ func build_land(g):
 	for x in [-1,1]:
 		var edge = g.box(root,Vector3(x*(bounds_x+12)*.5,4,6),Vector3(bounds_x-12,14,.4),Color.WHITE,true)
 		edge.get_child(0).visible = false
+
+# Broken floes project over the straight edges of the collision grid.
+# These shelves stay below path level and use the same material as the ice cliffs.
+func ice_shelves():
+	var chunks = preload("res://scripts/landmarks.gd").stone_mesh(stone,true)
+	var rolls = RandomNumberGenerator.new()
+	rolls.seed = 30665
+	for bank in [-1,1]:
+		for side in [-1,1]:
+			for i in range(27 if eco else 46):
+				var z = rolls.randf_range(23.8,39.6)
+				var edge = 2.25 + .28*sin(z*1.3+side*2.2+bank)
+				var x = rolls.randf_range(edge-.58,edge+.59)
+				if i%6==0:
+					z = rolls.randf_range(23.7,25.9) if i%12==0 else rolls.randf_range(36.,38.3)
+					x = rolls.randf_range(.04,2.1)
+				var radius = rolls.randf_range(.3,1.52)
+				var at = Vector3(x*side,-.77,span+z*bank)
+				var rot = Vector3(rolls.randf_range(-.21,.21),rolls.randf_range(0,TAU),rolls.randf_range(-.14,.14))
+				batch("stones_ice",chunks,at,Vector3(radius,.27+radius*.23,radius*.73),rot)
 
 func batch(key,shape,pos,scale,angles=Vector3.ZERO):
 	if not key.begins_with("far_") and not key.begins_with("grass"):

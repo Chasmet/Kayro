@@ -4,6 +4,34 @@ uniform int zone;
 uniform vec3 tint : source_color;
 varying vec2 world_xz;
 
+// Two nearest cells produce continuous fissures. Keep the high-frequency normal
+// texture out of the molten mask so distant lava doesn't sparkle pixel by pixel.
+vec2 plates(vec2 at) {
+	vec2 cell = floor(at);
+	vec2 local = fract(at);
+	float first = 8.0;
+	float second = 8.0;
+	float shade = 0.0;
+	for(int y=-1; y<=1; y++){
+		for(int x=-1; x<=1; x++){
+			vec2 off=vec2(float(x),float(y));
+			vec3 h=fract(vec3((cell+off).xyx)*vec3(.1031,.1030,.0973));
+			h+=dot(h,h.yzx+33.33);
+			vec2 seed=fract((h.xx+h.yz)*h.zy);
+			vec2 delta=off+.22+.56*seed-local;
+			float d=dot(delta,delta);
+			second=min(second,max(first,d));
+			if(d<first){first=d; shade=seed.x;}
+		}
+	}
+	return vec2(sqrt(second)-sqrt(first),shade);
+}
+
+vec2 distort(vec2 p,float t){
+	return p+vec2(.24*sin(p.y*1.7+t)+.06*sin(p.x*5.+p.y*3.),
+		.25*cos(1.6*p.x-t)+.058*cos(p.y*6.-p.x*4.));
+}
+
 void vertex(){
 	world_xz=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;
 }
@@ -33,18 +61,29 @@ void fragment(){
 	ROUGHNESS=.18+.24*foam+.08*bank;
 	SPECULAR=.44;
 	if(zone==5){
-		// The frozen channel on Europa has immobile fissures, not flowing foam.
-		float fissure=1.-smoothstep(.0,.036,abs(sin(dot(world_xz,vec2(.32,.08))+flow.r*.42+ripple.g*.16)));
-		ALBEDO=mix(tint*vec3(.54,.77,.91),vec3(.75,.87,.96),.31*bank+.32*fissure+.23*glint);
-		ROUGHNESS=.32+.25*fissure;
-		NORMAL_MAP_DEPTH=.12;
+		vec2 plate_info=plates(distort(world_xz*vec2(.78,.51),0.));
+		float aa=clamp(fwidth(plate_info.x),.006,.095);
+		float gap=1.-smoothstep(.0,.032+aa,plate_info.x);
+		float rim=1.-smoothstep(.025,.15+aa,plate_info.x);
+		float drift=.5+.24*sin(world_xz.y*1.3+world_xz.x)+.26*plate_info.y;
+		vec3 blue=mix(vec3(.053,.21,.33),vec3(.39,.75,.91),drift);
+		vec3 snow=mix(blue,vec3(.79,.92,.99),.39*rim+.17*bank+.16*glint);
+		ALBEDO=mix(snow,vec3(.025,.097,.18),gap*.86);
+		ROUGHNESS=.21+.38*rim;
+		NORMAL_MAP_DEPTH=.1;
 	}
 	if(zone==6){
-		// The caldera has a slowly cooling crust and brighter moving seams.
-		float crust=abs(flow.g+.61*ripple.r+.15*swell-.88);
-		float hot=1.-smoothstep(.012,.138,crust);
-		EMISSION=mix(vec3(.48,.037,.005),vec3(1.,.34,.04),hot*hot)*hot*1.65;
-		ALBEDO=tint*(.11+.17*flow.r);
-		ROUGHNESS=.85-.4*hot;
+		vec2 p=world_xz*.36;
+		vec2 plate_info=plates(distort(p+vec2(.025,.034)*clock,clock*.27));
+		float aa=clamp(fwidth(plate_info.x),.006,.12);
+		float flow_heat=.5+.25*sin(p.x*2.7+p.y*.8+clock*.61)+.25*cos(p.y*2.1-p.x+clock*.4);
+		float width=.047+.12*flow_heat;
+		float hot=1.-smoothstep(width*.18,width+aa,plate_info.x);
+		float glow=1.-smoothstep(width*.4,.39+aa,plate_info.x);
+		vec3 crust=mix(vec3(.021,.012,.014),vec3(.10,.047,.03),plate_info.y);
+		ALBEDO=crust*(.69+.41*flow.g);
+		EMISSION=vec3(.68,.042,.005)*glow*glow+vec3(1.,.34,.018)*hot*hot*(.8+flow_heat);
+		ROUGHNESS=.89-.43*hot;
+		NORMAL_MAP_DEPTH=.20;
 	}
 }

@@ -1,4 +1,4 @@
-"""Publish 0.1.24 after validation, only if signing matches the previous public 0.1.23 APK."""
+"""Publish 0.1.25 after validation, only if signing matches the previous public 0.1.24 APK."""
 import hashlib
 import io
 import time
@@ -12,8 +12,8 @@ import urllib.error
 import zipfile
 
 API = "https://api.github.com/repos/Chasmet/Kayro"
-TAG = "v0.1.24"
-BASE_TAG = "v0.1.23"
+TAG = "v0.1.25"
+BASE_TAG = "v0.1.24"
 APK = pathlib.Path("build/KAYRO-debug.apk")
 TOKEN = os.environ["GH_TOKEN"]
 HEAD = os.environ["GITHUB_SHA"]
@@ -43,7 +43,7 @@ def signer(path):
 def main():
     # The baseline Android 14 test build drives the first quest, reloads the profile
     # and exercises the three cameras. Do not release if that test fails.
-    if TAG == "v0.1.24":
+    if TAG == "v0.1.25":
         for _ in range(60):
             run = json.loads(api(API+"/actions/runs/51058103487"))
             if run["status"] == "completed":
@@ -52,14 +52,17 @@ def main():
         if run.get("conclusion") != "success" or run["head_sha"] != "b5c98edace4580637f8c2c27fb8ed6bb41c84176":
             raise RuntimeError("Inspect Android 14 QA before publication")
         print("Android 14 baseline quest, saved profile, cameras and 10 planets verified.")
+    live_tag = json.loads(api(API+"/releases/latest"))["tag_name"]
+    if live_tag not in [BASE_TAG, "v0.1.23", TAG]:
+        raise RuntimeError("Unexpected release, refusing to overwrite newer version")
     old = pathlib.Path("/tmp/KAYRO-previous.apk")
-    previous = "https://github.com/Chasmet/Kayro/releases/download/"+BASE_TAG+"/KAYRO.apk"
+    previous = "https://github.com/Chasmet/Kayro/releases/download/"+live_tag+"/KAYRO.apk"
     with urllib.request.urlopen(previous, timeout=180) as response, old.open("wb") as target:
         for chunk in iter(lambda: response.read(1048576), b""):
             target.write(chunk)
     if signer(old) != signer(APK):
         raise RuntimeError("Signing mismatch: not publishing an incompatible update")
-    print("Signing certificate matches public test version 0.1.23.")
+    print("Signing certificate matches public version",live_tag)
     try:
         existing = json.loads(api(API + "/releases/tags/" + TAG))
     except urllib.error.HTTPError as ex:
@@ -73,8 +76,8 @@ def main():
         raise RuntimeError("Existing incomplete release: inspect before retrying")
     release = json.loads(api(API + "/releases", json.dumps({
         "tag_name": TAG, "target_commitish": HEAD,
-        "name": "KAYRO 0.1.24 — Mondes vivants et patrouilles",
-        "body": "Habitants et animaux autonomes, observations dans le journal, oiseaux sur Terre, Vénus et Titan. Chemins, falaises, eau, glace, lave et végétation retravaillés. Les ennemis se coordonnent et perdent la trace de Kayro à couvert. Les dix sauvegardes et le duel Wi-Fi sont conservés.",
+        "name": "KAYRO 0.1.25 — Mondes vivants, banquise et volcans",
+        "body": "Habitants et animaux autonomes, observations dans le journal, oiseaux sur Terre, Vénus et Titan. Chemins, falaises, eau et végétation retravaillés. Banquise fracturée sur Europe et coulées de lave en mouvement sur Io. Les ennemis se coordonnent et perdent la trace de Kayro à couvert. Les dix sauvegardes et le duel Wi-Fi sont conservés.",
         "draft": True, "prerelease": False
     }).encode(), "POST"))
     upload = release["upload_url"].split("{")[0] + "?name=KAYRO.apk"
