@@ -1,0 +1,35 @@
+name: Private Play candidate handoff
+on:
+  push:
+    branches: [play-international]
+    paths: ['.github/workflows/play-handoff-0.1.28.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Recover the verified CI artifact
+        run: |
+          set -euo pipefail
+          mkdir candidate
+          gh run download 51173501105 --name KAYRO-Play-signed-candidate --dir candidate
+          cd candidate
+          sha256sum -c KAYRO-Play.aab.sha256 || sha256sum -c <(sed 's@build/@@g' KAYRO-Play.aab.sha256)
+          sha256sum KAYRO-Play.aab
+      - name: Store AAB in an unpublished draft release
+        run: |
+          set -euo pipefail
+          tag=kayro-play-candidate-0.1.28-vc1
+          if gh release view "$tag" >/dev/null 2>&1; then
+            test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+            gh release upload "$tag" candidate/KAYRO-Play.aab candidate/KAYRO-Play.aab.sha256 --clobber
+          else
+            gh release create "$tag" --draft --target 04446f79b5802a0608ddd1e240c09fd8495d4e16 --title "KAYRO Play 0.1.28 (code 1) - PRIVATE DRAFT" --notes "Signed candidate for Play Console only; do not publish this release. Personal APK remains independent." candidate/KAYRO-Play.aab candidate/KAYRO-Play.aab.sha256
+          fi
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          gh release view "$tag" --json isDraft,url,assets --jq '{isDraft,url,assets:[.assets[]|{name,size}]}'
