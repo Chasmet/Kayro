@@ -1,0 +1,28 @@
+name: CC0 surface library
+on:
+  push:
+    branches: [assets/expedition-materials]
+permissions:
+  contents: write
+jobs:
+  textures:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p assets/nature
+          for name in rocky_terrain_02 forest_floor_01 rock_wall_02 mossy_brick old_stone_floor rocks_ground_01 coast_sand_rocks_02; do
+            for kind in diff nor_gl rough; do
+              file="${name}_${kind}_1k.jpg"
+              curl -LfsS --retry 1 --max-time 25 -A 'KayroGame/1.0 (github.com/Chasmet/Kayro)' "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/$name/$file" -o "/tmp/$file" || continue
+              if file "/tmp/$file" | grep -q JPEG; then mv "/tmp/$file" assets/nature/; fi
+              sleep 1
+            done
+          done
+          ls -lh assets/nature
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/nature
+          git commit -m 'Matériaux naturels CC0 de Poly Haven'
+          git push origin HEAD:assets/expedition-materials
