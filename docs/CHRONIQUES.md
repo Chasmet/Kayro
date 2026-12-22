@@ -1,13 +1,13 @@
-# KAYRO 0.1.19 • Les dix planètes
+# KAYRO 0.1.20 • Les dix planètes
 
 À minuit, Noxara perd une minute. Le courrier d’un paquebot disparu arrive encore chaud. Kayro et Néox remontent la piste à travers dix mondes pour découvrir à qui profitent toutes ces minutes volées.
 
 ## Commencer
 
-1. Depuis **Jouer** ou **Chapitres**, rejoins le village. La flèche sous le titre tient compte de la rotation de ta caméra. La distance indique le prochain repère à vol d’oiseau.
+1. Depuis **Jouer** ou **Chapitres**, rejoins le premier quartier (Le Chantier sur Noxara). La flèche sous le titre tient compte de la rotation de ta caméra. La distance indique le prochain repère à vol d’oiseau.
 2. Approche-toi à pied de la silhouette du village. Touche **Dialoguer** puis **Commencer**. Le journal reste accessible pendant les combats et met le jeu en pause.
 3. Ouvre **Journal** pour voir les deux pistes, les embranchements, Kayro, le véhicule et les cinq lieux de mission. La carte schématique se lit de gauche à droite. Les caches restent secrètes.
-4. Le village, la forêt, la grotte, les ruines puis le sanctuaire alimentent chacun une barre du sceau. Termine les cinq missions pour ouvrir le passage. Le détour par les trois caches est facultatif.
+4. Les cinq quartiers indiqués sur ta carte alimentent chacun une barre du sceau. Termine les cinq missions pour ouvrir le passage. Le détour par les trois caches est facultatif.
 5. Les trois vagues et le gardien conservent leurs arènes. Après le combat, passe le portail pour lire la fin du chapitre et ouvrir le suivant.
 
 Sur clavier, J ouvre le journal et G déclenche l’interaction. V alterne les caméras. Sur l’écran tactile, glisse au centre pour regarder autour de toi. Sur les appareils en difficulté, active **Mode léger** dans les réglages.

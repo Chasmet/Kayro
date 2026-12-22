@@ -39,8 +39,9 @@ func _qa_android():
 	cycle_view()
 	await _qa_pause(5000)
 	cycle_view()
+	if camera.global_position.distance_to(player.global_position)<7.0: return
 	print("KAYRO_ANDROID_VIEWS")
-	await _qa_pause(2000)
+	await _qa_pause(5300)
 	for id in range(10):
 		expedition(id)
 		var pt = valley.site(0)

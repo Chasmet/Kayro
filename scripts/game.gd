@@ -38,6 +38,8 @@ var standing_probe: CapsuleShape3D
 var visual: Node3D
 var anim: AnimationPlayer
 var camera: Camera3D
+var camera_volume = SphereShape3D.new()
+var camera_sweep = PhysicsShapeQueryParameters3D.new()
 var ui: CanvasLayer
 var hud: Label
 var message: Label
@@ -155,6 +157,10 @@ var pitch = -.15
 var wheels
 var view_button
 func _ready():
+	# Probe a volume, so a pole just beside the viewing ray cannot cover Kayro.
+	camera_volume.radius = .52
+	camera_sweep.shape = camera_volume
+	camera_sweep.collision_mask = 1
 	add_child(score)
 	updates = UpdateService.new()
 	add_child(updates)
@@ -1389,8 +1395,18 @@ func update_camera(delta: float):
 		target = focus+Vector3(0,5.9,10.2+absf(player.position.x-boss_pos.x)*1.5)
 		if wide: target += Vector3(0,2,2)
 	var desired = camera.global_position.lerp(target,minf(1,delta*11))
+	var space = player.get_world_3d().direct_space_state
+	if valley and player.position.z>5:
+		camera_sweep.transform = Transform3D(Basis.IDENTITY,eye)
+		camera_sweep.motion = desired-eye
+		var distance = camera_sweep.motion.length()
+		if distance>.03:
+			var safe = space.cast_motion(camera_sweep)
+			if not safe.is_empty() and safe[0]<1.0:
+				desired = eye.lerp(desired,maxf(.0,safe[0]-.05/distance))
+	# Keep the central ray as a fallback for initial overlaps and the narrow arenas.
 	var query = PhysicsRayQueryParameters3D.create(eye,desired,1)
-	var hit = player.get_world_3d().direct_space_state.intersect_ray(query)
+	var hit = space.intersect_ray(query)
 	if not hit.is_empty(): desired = hit.position+hit.normal*.23
 	camera.global_position = desired
 	if desired.distance_squared_to(focus)>.001: camera.look_at(focus)

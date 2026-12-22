@@ -52,7 +52,11 @@ void fragment(){
    light=vec3(.88,.52,.11)*gold;
    metal=.34*gold;
  }
- ALBEDO=base*(.81+.47*stain)*(1.-.41*COLOR.g)*(1.-.27*wet);
+ // Diffuse falloff for bright pavement, pale ice and polished marble.
+ float exposure = (planet==2 || planet==9) ? .57 : ((planet==0 || planet==4 || planet==5) ? .68 : .91);
+ float patina = smoothstep(.05,.58,stain*1.1+soil.g*.17);
+ float mineral = mix(.76,1.08,patina);
+ ALBEDO=base*exposure*mineral*COLOR.a*(1.-.41*COLOR.g)*(1.-.27*wet);
  ROUGHNESS=clamp(gloss+.08-.12*s-.19*wet,.24,1.);
  EMISSION=light;
  METALLIC=metal;
