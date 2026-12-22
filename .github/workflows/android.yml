@@ -57,7 +57,7 @@ jobs:
           set -eo pipefail
           for script in collisions interactions; do
             export XDG_DATA_HOME="$(mktemp -d)"
-            timeout 360 godot --headless --fixed-fps 60 --script tests/$script.gd 2>&1 | tee /tmp/$script.log
+            timeout 90 godot --headless --fixed-fps 60 --script tests/$script.gd 2>&1 | tee /tmp/$script.log
             grep -q "KAYRO_${script^^}_OK" /tmp/$script.log
             ! grep -E 'SCRIPT ERROR|Parse Error|SHADER ERROR' /tmp/$script.log || exit 1
           done

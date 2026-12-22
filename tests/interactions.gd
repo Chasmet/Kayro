@@ -32,7 +32,6 @@ func test():
 	assert(fx.pools.paw.multimesh.visible_instance_count==fx.limit)
 	var crate=fx.props[0]
 	var crate_id=crate.id
-	var origin=crate.node.position+Vector3.UP*.3
 	var src = crate.node.position-Vector3.RIGHT*1.35-Vector3.UP*.42
 	fx.strike_props(src,Vector3.RIGHT,2.4)
 	assert(not fx.destroyed.has(crate_id))
@@ -51,7 +50,15 @@ func test():
 	g.rpg=p
 	g.expedition(1)
 	await physics_frame
-	assert(g.effects.traces.boot==old_boot and g.effects.destroyed.has(crate_id))
+	assert(g.effects.destroyed.has(crate_id))
+	assert(g.effects.traces.boot.size()==old_boot.size())
+	# ConfigFile decimal precision differs between Godot 4.3 and 4.8.
+	# Verify sub-millimetre positions and orientation rather than bitwise float equality.
+	for i in range(old_boot.size()):
+		var actual: Transform3D = g.effects.traces.boot[i]
+		var expected: Transform3D = old_boot[i]
+		assert(actual.origin.distance_to(expected.origin)<.001)
+		for axis in range(3): assert(actual.basis[axis].distance_to(expected.basis[axis])<.0001)
 	for item in g.effects.props: assert(item.id!=crate_id)
 	var again=g.effects
 	again.water_ring(Vector3(0,-.67,g.valley.span))
