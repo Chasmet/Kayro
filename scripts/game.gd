@@ -456,7 +456,7 @@ func show_chapters():
 		var b = button("%02d  ·  %s   /   %s" % [i+1, Locale.t(CHAPTERS[i][0]),Locale.t(CHAPTERS[i][4])], expedition.bind(i))
 		b.text += "  ·  %d/5" % rpg.journey(i).index
 		b.add_theme_font_size_override("font_size",21)
-		b.disabled = i > unlocked
+		b.disabled = i > unlocked and not play_store.review_access
 		col.add_child(b)
 	col.add_child(button("RETOUR", show_menu))
 
@@ -1553,6 +1553,8 @@ func show_settings():
 	col.add_child(button("LANGUE",show_languages))
 	if OS.has_feature("play_store"):
 		col.add_child(text_label("Mises à jour via Google Play",24))
+		col.add_child(button("POLITIQUE DE CONFIDENTIALITÉ",func(): OS.shell_open("https://sync30.onrender.com/kayro/privacy.html")))
+		col.add_child(button("ACCÈS ÉVALUATEUR",show_review_access))
 		col.add_child(button("RETOUR",show_menu))
 		return
 	col.add_child(text_label("MISE À JOUR AUTOMATIQUE", 32))
@@ -1579,6 +1581,34 @@ func show_settings():
 	col.add_child(help)
 	col.add_child(button("RETOUR", show_menu))
 	refresh_update_ui()
+
+func show_review_access():
+	if not OS.has_feature("play_store"):
+		show_menu()
+		return
+	var col = menu_page("ACCÈS ÉVALUATEUR")
+	var input = LineEdit.new()
+	input.placeholder_text = Locale.t("Code d’évaluation")
+	input.secret = true
+	input.custom_minimum_size = Vector2(0,78)
+	input.add_theme_font_size_override("font_size",24)
+	col.add_child(input)
+	var info = text_label("Saisissez le code fourni à l’équipe de validation.",22)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(info)
+	col.add_child(button("VALIDER",func():
+		if play_store.authorize_review(input.text):
+			show_chapters()
+		else:
+			input.clear()
+			info.text = Locale.t("Code invalide.")
+	))
+	if play_store.review_access:
+		col.add_child(button("TERMINER L’ÉVALUATION",func():
+			play_store.end_review()
+			show_menu()
+		))
+	col.add_child(button("RETOUR",show_settings))
 
 func build_voice_settings(col):
 	col.add_child(HSeparator.new())

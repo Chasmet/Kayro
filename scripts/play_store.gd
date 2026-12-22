@@ -6,12 +6,15 @@ const PACKAGE = "com.sync30.kayro.play"
 const KEY_PATH = "res://play/billing_public_key.pem"
 const CACHE_PATH = "user://play_entitlement.cfg"
 const PLUGIN = "GodotGooglePlayBilling"
+# High-entropy reviewer credential: only SHA-256 stored in the app. No purchase/receipt is fabricated.
+const REVIEW_ACCESS_HASH = "2efdc42a340069aef82930a6accdcb82a94b3dfe0507cc4fcc64006cf3be0873"
 const LOCALE = preload("res://scripts/localization.gd")
 # Add each future, actually implemented expansion here; the product ID must match Play Console.
 # Example types: character, chapter, cosmetic. Do not register unreleased content.
 const EXTRA_PRODUCTS = {}
 var extra_products: Dictionary = EXTRA_PRODUCTS.duplicate(true)
 var public_build = OS.has_feature("play_store")
+var review_access = false # Session-only; never stored as an entitlement.
 var plugin = null
 var public_key: CryptoKey
 var ready_for_purchase = false
@@ -58,7 +61,15 @@ func _notification(what):
 		restore()
 
 func can_access(index: int) -> bool:
-	return index <= 0 or not public_build or owned
+	return index <= 0 or not public_build or owned or review_access
+
+func authorize_review(code: String) -> bool:
+	if not public_build or code.strip_edges().sha256_text() != REVIEW_ACCESS_HASH: return false
+	review_access = true
+	return true
+
+func end_review() -> void:
+	review_access = false
 
 func registered_products() -> PackedStringArray:
 	var ids = PackedStringArray([PRODUCT])

@@ -289,7 +289,14 @@ const ROWS = [
 ["Guide Maïa dans le village","Guide Maïa through the village","Guía a Maïa por el pueblo","マイアを村で案内","引导玛雅穿过村庄","أرشد مايا عبر القرية","마이아를 마을로 안내"],
 ["Chasse les dévoreurs","Drive away the devourers","Ahuyenta a los devoradores","貪食者を追い払う","驱赶吞噬者","اطرد الآكلين","포식자 쫓아내기"],
 ["Lis les journaux de bord","Read the logbooks","Lee los diarios de a bordo","航海日誌を読む","阅读航行日志","اقرأ سجلات الرحلة","항해일지 읽기"],
-["Active les balises","Activate the beacons","Activa las balizas","ビーコンを起動","激活信标","فعّل المنارات","비콘 활성화"]
+["Active les balises","Activate the beacons","Activa las balizas","ビーコンを起動","激活信标","فعّل المنارات","비콘 활성화"],
+["POLITIQUE DE CONFIDENTIALITÉ","PRIVACY POLICY","POLÍTICA DE PRIVACIDAD","プライバシーポリシー","隐私政策","سياسة الخصوصية","개인정보 처리방침"],
+["ACCÈS ÉVALUATEUR","REVIEWER ACCESS","ACCESO DE REVISIÓN","審査用アクセス","审核访问","وصول المراجع","검토자 접근"],
+["Code d’évaluation","Review access code","Código de revisión","審査コード","审核访问码","رمز المراجعة","검토자 코드"],
+["Saisissez le code fourni à l’équipe de validation.","Enter the access code provided to the review team.","Introduce el código facilitado al equipo de revisión.","審査チームに提供されたコードを入力してください。","请输入提供给审核团队的访问码。","أدخل الرمز المقدم لفريق المراجعة.","검토팀에 제공된 코드를 입력하세요."],
+["VALIDER","CONFIRM","CONFIRMAR","確認","确认","تأكيد","확인"],
+["Code invalide.","Invalid code.","Código no válido.","無効なコードです。","无效代码。","رمز غير صالح.","잘못된 코드입니다."],
+["TERMINER L’ÉVALUATION","END REVIEW SESSION","TERMINAR REVISIÓN","審査を終了","结束审核","إنهاء المراجعة","검토 종료"]
 ]
 
 static var initialized = false
