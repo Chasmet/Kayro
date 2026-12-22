@@ -40,6 +40,17 @@ jobs:
           mkdir -p build
       - name: Import
         run: godot --headless --editor --path . --import
+      - name: Test ten saves, legacy import and two local peers
+        shell: bash
+        run: |
+          set -eo pipefail
+          for script in adventures duel; do
+            export XDG_DATA_HOME="$(mktemp -d)"
+            KAYRO_ISOLATED_TEST=yes timeout 150 godot --headless --script tests/$script.gd 2>&1 | tee /tmp/$script.log
+            ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/$script.log || exit 1
+          done
+          grep -q SLOTS_OK /tmp/adventures.log
+          grep -q DUEL_OK /tmp/duel.log
       - name: Validate fifty quests, gate, companion AI and saved progress
         shell: bash
         run: |
@@ -176,11 +187,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.22
+      - name: Publish compatible test update v0.1.23
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.22"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.23"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py

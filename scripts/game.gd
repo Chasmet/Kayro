@@ -24,6 +24,9 @@ const STAND_HEIGHT = 1.8
 const CROUCH_HEIGHT = 1.02
 const PLAYER_RADIUS = 0.32
 
+var slots = preload("res://scripts/slots.gd").new()
+var duel
+var campaign
 var updates: Node
 var update_status: Label
 var update_check_button: Button
@@ -172,7 +175,8 @@ func _ready():
 		economy = config.get_value("video","economy",false)
 		score.enabled = config.get_value("audio","enabled",true)
 		unlocked = clampi(int(config.get_value("progress", "unlocked", 0)), 0, 9)
-	rpg.load_profile(unlocked)
+	slots.boot(self,unlocked)
+	unlocked = rpg.unlocked
 	if ResourceLoader.exists(HERO_PATH):
 		hero_scene = load(HERO_PATH) as PackedScene
 	if ResourceLoader.exists(COMPANION_PATH):
@@ -282,7 +286,40 @@ func new_ui() -> Control:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return root
 
+func menu_page(title):
+	clear_game()
+	var root = new_ui()
+	var bg = ColorRect.new()
+	bg.color = Color("091829")
+	root.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var col = VBoxContainer.new()
+	root.add_child(col)
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	col.offset_left = 32
+	col.offset_right = -32
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation",12)
+	var heading = text_label(title,36)
+	heading.modulate = Color("74edff")
+	col.add_child(heading)
+	return col
+
+func save_now():
+	if not active or not logbook: return
+	logbook.save_route()
+	if rpg.last_save_ok: notify("Partie %02d sauvegardée · dernier point de contrôle" % slots.current,2)
+
 func show_menu():
+	if active and logbook:
+		save_now()
+		if not rpg.last_save_ok: return
+	if duel:
+		duel.shutdown()
+		duel = null
+		if campaign:
+			rpg = campaign
+			campaign = null
 	clear_game()
 	var root = new_ui()
 	var bg = TextureRect.new()
@@ -299,28 +336,36 @@ func show_menu():
 		center.add_theme_constant_override("margin_" + side, 36)
 	var column = VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 20)
+	column.add_theme_constant_override("separation", 11)
 	center.add_child(column)
 	var emblem = TextureRect.new()
 	emblem.texture = preload("res://assets/ui/icon.svg")
 	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	emblem.custom_minimum_size = Vector2(0,164)
+	emblem.custom_minimum_size = Vector2(0,84)
 	column.add_child(emblem)
 	var title = TextureRect.new()
 	title.texture = preload("res://assets/ui/logo.svg")
 	title.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	title.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	title.custom_minimum_size = Vector2(0,180)
+	title.custom_minimum_size = Vector2(0,115)
 	column.add_child(title)
 	column.add_child(text_label("LES FRAGMENTS DE L'INFINI", 28))
-	column.add_child(text_label("DIX MONDES • UNE AVENTURE", 22))
-	column.add_child(button("JOUER  ›", func(): expedition(unlocked)))
-	column.add_child(button("CHAPITRES", func(): show_chapters()))
-	column.add_child(button("PROFIL  ·  Niveau %d" % rpg.level, show_rpg_profile))
+	if slots.warning: column.add_child(text_label(slots.warning,20))
+	if slots.current:
+		column.add_child(button("CONTINUER  ·  %02d  ·  Niv. %d" % [slots.current,rpg.level],func(): expedition(rpg.resume)))
+	column.add_child(button("NOUVELLE PARTIE",slots.show.bind(self,true)))
+	column.add_child(button("MES PARTIES  ·  10 cases",slots.show.bind(self)))
+	column.add_child(button("MULTIJOUEUR  ·  Duel Wi-Fi",func():
+		duel = preload("res://scripts/duel.gd").new()
+		add_child(duel)
+		duel.lobby(self)))
+	if slots.current:
+		column.add_child(button("CHAPITRES", show_chapters))
+		column.add_child(button("PROFIL  ·  Niveau %d" % rpg.level, show_rpg_profile))
 	column.add_child(button("RÉGLAGES", show_settings))
 	column.add_child(button("COMMANDES", func(): show_help()))
-	column.add_child(text_label("Version " + updates.installed_version() + "  •  Hors ligne", 21))
+	column.add_child(text_label("Version " + updates.installed_version() + "  •  Solo et réseau local", 21))
 	update_menu_notice = text_label("", 20)
 	update_menu_notice.modulate = Color("#6deaff")
 	column.add_child(update_menu_notice)
@@ -405,6 +450,7 @@ func box(parent: Node3D, position: Vector3, size: Vector3, color: Color, solid =
 	return node
 
 func expedition(index: int):
+	rpg.resume = index
 	start_chapter(index)
 	valley = preload("res://scripts/valley.gd").new()
 	valley.init(self)
@@ -713,7 +759,7 @@ func build_player():
 	anim = find_anim(visual)
 	prepare_combat_clips()
 	play_clip(anim,"idle")
-	if companion_scene != null:
+	if not duel and companion_scene != null:
 		companion = companion_scene.instantiate() as Node3D
 		if companion != null:
 			world.add_child(companion)
@@ -857,6 +903,12 @@ func build_hud():
 	journal_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	journal_button.visible = false
 	actions.add_child(journal_button)
+	if not duel:
+		var save_button = button("SAUVER",save_now)
+		save_button.custom_minimum_size = Vector2(108,58)
+		save_button.add_theme_font_size_override("font_size",18)
+		actions.add_child(save_button)
+	else: profile_button.hide()
 	var pause = button("MENU",show_menu)
 	pause.custom_minimum_size = Vector2(130,58)
 	pause.add_theme_font_size_override("font_size",20)
@@ -876,6 +928,8 @@ func build_hud():
 	root.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	controls.protected_controls.assign([view_button,profile_button,journal_button,pause])
+	for item in actions.get_children():
+		if not controls.protected_controls.has(item): controls.protected_controls.append(item)
 	controls.move_changed.connect(func(value): move_touch = value)
 	controls.action_pressed.connect(on_foot_action)
 	controls.look.connect(func(delta):
@@ -900,9 +954,10 @@ func _physics_process(delta):
 	tick_rpg(delta)
 	if logbook: logbook.tick(delta)
 	if valley: valley.tick(self,delta)
-	scout.tick(self,delta)
-	realm.tick(self,delta)
-	realm.course_tick(self,delta)
+	if not duel:
+		scout.tick(self,delta)
+		realm.tick(self,delta)
+		realm.course_tick(self,delta)
 	score.intensity = 0 if mobs.is_empty() else (2 if wave == 4 else 1)
 	attack_timer = maxf(0,attack_timer-delta)
 	dodge_timer = maxf(0,dodge_timer-delta)
@@ -915,14 +970,14 @@ func _physics_process(delta):
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1
 	direction = direction.limit_length(1).rotated(-orbit)
-	if update_test_car(delta,direction):
+	if not duel and update_test_car(delta,direction):
 		update_camera(delta)
 		update_encounters(delta)
 		if hp <= 0:
 			recover()
 		return
 	traversal_cooldown = maxf(0.0,traversal_cooldown-delta)
-	if not traversal.is_empty() or try_start_traversal(direction):
+	if not duel and (not traversal.is_empty() or try_start_traversal(direction)):
 		advance_traversal(delta)
 		update_camera(delta)
 		update_encounters(delta)
@@ -976,6 +1031,10 @@ func _physics_process(delta):
 		else:
 			play_clip(anim,"idle")
 	player.move_and_slide()
+	if duel:
+		duel.frame(delta)
+		update_camera(delta)
+		return
 	if player.position.y < -10:
 		player.position = checkpoint
 		player.velocity = Vector3.ZERO
@@ -1285,11 +1344,8 @@ func finish_chapter():
 	active = false
 	if logbook: logbook.navigator.hide()
 	unlocked = maxi(unlocked,mini(chapter+1,9))
-	var cfg = ConfigFile.new()
-	cfg.load(SAVE)
-	cfg.set_value("progress","unlocked",unlocked)
-	cfg.set_value("fragments",str(chapter),true)
-	cfg.save(SAVE)
+	rpg.unlocked = unlocked
+	rpg.resume = unlocked
 	if logbook:
 		rpg.journeys[str(chapter)] = {"index":5,"ending":true}
 		rpg.regions.erase(str(chapter))
@@ -1492,6 +1548,7 @@ func set_crouching(value: bool) -> bool:
 
 func on_foot_action(action: String):
 	if not active or is_instance_valid(stats_overlay): return
+	if duel and action in ["power","context"]: return
 	if action == "context":
 		car_request = true
 		return
@@ -1589,6 +1646,9 @@ func advance_attack_hit(delta: float):
 		return
 	var action = pending_hit
 	pending_hit = ""
+	if duel:
+		duel.strike(action.begins_with("punch"))
+		return
 	var damage = rpg.strength(18 if action.begins_with("punch") else 26)
 	var reach = 2.4 if action.begins_with("punch") else 3.0
 	for mob in mobs:
@@ -1841,6 +1901,7 @@ func award_discovery(key: String):
 	refresh_rpg_meters()
 
 func show_rpg_profile():
+	if duel: return
 	if is_instance_valid(stats_overlay): return
 	if not is_instance_valid(ui): return
 	resume_after_stats = active

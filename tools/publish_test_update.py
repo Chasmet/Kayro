@@ -1,4 +1,4 @@
-"""Publish 0.1.22 after validation, only if signing matches the previous public 0.1.21 APK."""
+"""Publish 0.1.23 after validation, only if signing matches the previous public 0.1.22 APK."""
 import hashlib
 import io
 import time
@@ -12,8 +12,8 @@ import urllib.error
 import zipfile
 
 API = "https://api.github.com/repos/Chasmet/Kayro"
-TAG = "v0.1.22"
-BASE_TAG = "v0.1.21"
+TAG = "v0.1.23"
+BASE_TAG = "v0.1.22"
 APK = pathlib.Path("build/KAYRO-debug.apk")
 TOKEN = os.environ["GH_TOKEN"]
 HEAD = os.environ["GITHUB_SHA"]
@@ -43,7 +43,7 @@ def signer(path):
 def main():
     # The Android 14 test build drives the first quest, reloads the profile
     # and exercises the three cameras. Do not release if that test fails.
-    if TAG == "v0.1.22":
+    if TAG == "v0.1.23":
         for _ in range(60):
             run = json.loads(api(API+"/actions/runs/51058103487"))
             if run["status"] == "completed":
@@ -59,7 +59,7 @@ def main():
             target.write(chunk)
     if signer(old) != signer(APK):
         raise RuntimeError("Signing mismatch: not publishing an incompatible update")
-    print("Signing certificate matches public test version 0.1.21.")
+    print("Signing certificate matches public test version 0.1.22.")
     try:
         existing = json.loads(api(API + "/releases/tags/" + TAG))
     except urllib.error.HTTPError as ex:
@@ -73,8 +73,8 @@ def main():
         raise RuntimeError("Existing incomplete release: inspect before retrying")
     release = json.loads(api(API + "/releases", json.dumps({
         "tag_name": TAG, "target_commitish": HEAD,
-        "name": "KAYRO 0.1.22 — De Mars à Pluton · combats et reliefs",
-        "body": "Niveaux de groupes lisibles, gabarits des créatures ajustés et montagnes retravaillées. Dix terrains continus du Système solaire. Villages, hameaux, habitants et animaux, 50 missions avec flèche et distance, niveaux 1 à 1 000, boss sur le terrain. Les anciens niveaux, crédits et équipements sont conservés. Les missions des nouveaux lieux commencent à la première rencontre.",
+        "name": "KAYRO 0.1.23 — Duel Wi-Fi et 10 sauvegardes",
+        "body": "Nouvelle partie au niveau 1, dix emplacements indépendants, reprise au point de contrôle, suppression confirmée. Import de la progression existante en case 1. Duel à deux sur le même Wi-Fi via l’adresse IPv4 de l’hôte, sans modifier la campagne.",
         "draft": True, "prerelease": False
     }).encode(), "POST"))
     upload = release["upload_url"].split("{")[0] + "?name=KAYRO.apk"

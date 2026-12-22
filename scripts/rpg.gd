@@ -5,6 +5,8 @@ const GEARS = ["gantelet", "armure", "reserve", "neox"]
 const LABELS = ["Gantelet", "Armure", "Réserve d’endurance", "Module de Néox"]
 var profile_path = PROFILE
 const MAX_LEVEL = 1000
+var unlocked = 0
+var resume = 0
 var level: int = 1
 var archive = {}
 # Retain the former level bonuses once, without stacking two progression curves.
@@ -27,6 +29,8 @@ func load_profile(previous_unlocked: int = 0) -> void:
 		level = clampi(previous_unlocked*100+1,1,901)
 		return
 	level = clampi(int(cfg.get_value("rpg","level",1)),1,MAX_LEVEL)
+	unlocked = clampi(int(cfg.get_value("rpg","unlocked",0)),0,9)
+	resume = clampi(int(cfg.get_value("rpg","resume",unlocked)),0,unlocked)
 	xp = 0
 	grant_xp(clampi(int(cfg.get_value("rpg","xp",0)),0,900))
 	credits = maxi(0,int(cfg.get_value("rpg","credits",0)))
@@ -63,7 +67,7 @@ func load_profile(previous_unlocked: int = 0) -> void:
 func save_profile() -> bool:
 	var cfg = ConfigFile.new()
 	cfg.set_value("rpg","version",4)
-	for key in ["level","xp","credits","cores","kills","claimed","gear","journeys","artifacts","regions","archive","legacy_rank"]:
+	for key in ["unlocked","resume","level","xp","credits","cores","kills","claimed","gear","journeys","artifacts","regions","archive","legacy_rank"]:
 		cfg.set_value("rpg",key,get(key))
 	# Write a complete new file first; do not erase the existing save on failure.
 	var tmp = profile_path+".tmp"
