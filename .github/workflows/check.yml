@@ -1,7 +1,7 @@
 name: Godot validation
 on:
   push:
-    branches: [main]
+    branches: [main, play-international]
   pull_request:
 jobs:
   smoke:
@@ -16,6 +16,14 @@ jobs:
         run: sh tools/prepare.sh
       - name: Import project
         run: godot --headless --editor --path . --import
+      - name: Validate seven locales and persisted choice
+        shell: bash
+        run: |
+          set -eo pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          timeout 60 godot --headless --path . --script res://tests/localization_smoke.gd 2>&1 | tee /tmp/localization.log
+          grep -q KAYRO_LOCALIZATION_OK /tmp/localization.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/localization.log
       - name: Validate Néox autonomous exploration and combat recall
         shell: bash
         run: |
