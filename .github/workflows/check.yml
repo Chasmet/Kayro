@@ -182,6 +182,9 @@ jobs:
           set -eo pipefail
           xvfb-run -a /tmp/godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 540x960 --fixed-fps 30 --script tests/landscapes.gd 2>&1 | tee /tmp/render.log
           test "$(grep -c KAYRO_VIEW /tmp/render.log)" -eq 4
+          xvfb-run -a /tmp/godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 540x960 --fixed-fps 30 --script tests/interaction_render.gd 2>&1 | tee /tmp/interact-render.log
+          grep -q KAYRO_MARKS_VISIBLE /tmp/interact-render.log
+          ! grep -Ei 'SCRIPT ERROR|SHADER ERROR|Parse Error|Shader compilation failed' /tmp/interact-render.log || exit 1
           ! grep -Ei 'SCRIPT ERROR|SHADER ERROR|Parse Error|Shader compilation failed' /tmp/render.log
       - uses: actions/upload-artifact@v4
         if: always()

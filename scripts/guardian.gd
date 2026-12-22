@@ -18,6 +18,8 @@ var turn = 0
 var origin
 var target
 var c
+var charge_goal = Vector3.ZERO
+var charge_remaining = 0.0
 
 
 func build(g,body):
@@ -51,7 +53,13 @@ func build(g,body):
 				part.set_surface_override_material(n,lit)
 	return pivot
 
-func tick(g,m,_dt):
+func tick(g,m,dt):
+	if charge_remaining > 0.0:
+		var step: Vector3 = (charge_goal-m.body.position)*minf(1.0,dt/charge_remaining)
+		var collision = m.body.move_and_collide(step)
+		charge_remaining = maxf(0.0,charge_remaining-dt)
+		if collision:
+			charge_remaining = 0.0
 	phase = 0 if float(m.hp)/m.max_hp > 2.0/3 else (1 if float(m.hp)/m.max_hp > 1.0/3 else 2)
 	var surge = clampf(1.0-m.windup/maxf(.01,duration),0,1) if m.windup>0 else 0.0
 	if c in [4,8]:
@@ -121,6 +129,7 @@ func lane(g,body,dir,width):
 	marker.rotation.y = atan2(dir.x,dir.z)
 
 func clear():
+	charge_remaining = 0.0
 	for marker in marks: marker.queue_free()
 	marks.clear()
 
@@ -138,7 +147,8 @@ func impact(g,m,melee):
 		var dest = m.body.position + m.strike_direction*4.6
 		dest.x = clampf(dest.x,m.bounds.position.x,m.bounds.end.x)
 		dest.z = clampf(dest.z,m.bounds.position.y,m.bounds.end.y)
-		m.body.create_tween().tween_property(m.body,"position",dest,.21)
+		charge_goal = dest
+		charge_remaining = .21
 	return hit
 
 func defeat(g,m):

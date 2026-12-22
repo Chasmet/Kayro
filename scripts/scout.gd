@@ -29,7 +29,7 @@ func ray(g,a,b):
 	return g.world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a,b,1))
 
 func visible_between(g, a: Vector3, b: Vector3) -> bool:
-	return ray(g,a+Vector3.UP*.74,b+Vector3.UP*.74).is_empty()
+	return g.world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a+Vector3.UP*.74,b+Vector3.UP*.74,1|16)).is_empty()
 
 # Both companions and quest guards probe at decision time, not on every physics frame.
 func steer(g, p: Vector3, direction: Vector3, preference: float, distance: float) -> Vector3:

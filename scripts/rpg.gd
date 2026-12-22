@@ -19,6 +19,7 @@ var claimed: Array = []
 var gear: Dictionary = {"gantelet":0,"armure":0,"reserve":0,"neox":0}
 var journeys: Dictionary = {}
 var regions: Dictionary = {}
+var environment: Dictionary = {}
 var artifacts: Array = []
 var last_save_ok = true
 
@@ -40,6 +41,8 @@ func load_profile(previous_unlocked: int = 0) -> void:
 	claimed = stored_claimed if stored_claimed is Array else []
 	var map_state = cfg.get_value("rpg","regions",{})
 	if map_state is Dictionary: regions=map_state
+	var surroundings = cfg.get_value("rpg","environment",{})
+	if surroundings is Dictionary: environment = surroundings
 	var chapters = cfg.get_value("rpg","journeys",{})
 	if chapters is Dictionary: journeys = chapters
 	# Previous orbital checkpoints have no equivalent on these new maps.
@@ -67,7 +70,7 @@ func load_profile(previous_unlocked: int = 0) -> void:
 func save_profile() -> bool:
 	var cfg = ConfigFile.new()
 	cfg.set_value("rpg","version",4)
-	for key in ["unlocked","resume","level","xp","credits","cores","kills","claimed","gear","journeys","artifacts","regions","archive","legacy_rank"]:
+	for key in ["unlocked","resume","level","xp","credits","cores","kills","claimed","gear","journeys","artifacts","regions","environment","archive","legacy_rank"]:
 		cfg.set_value("rpg",key,get(key))
 	# Write a complete new file first; do not erase the existing save on failure.
 	var tmp = profile_path+".tmp"

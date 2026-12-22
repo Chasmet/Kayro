@@ -410,8 +410,8 @@ func decorate(g):
 			root.add_child(body)
 			var shape = CollisionShape3D.new()
 			shape.shape = CylinderShape3D.new()
-			shape.shape.radius = .32 if tree else h*.6
-			shape.shape.height = h if tree else h*.6
+			shape.shape.radius = .38 if tree else h*.66
+			shape.shape.height = h*.80 if tree else h*.66
 			body.add_child(shape)
 			body.position = p+Vector3.UP*(shape.shape.height*.5-.42)
 	for i in range(int(length*(3.25 if eco else 7.8))):

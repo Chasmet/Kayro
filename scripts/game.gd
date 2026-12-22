@@ -102,6 +102,8 @@ var traversal_elapsed: float = 0.0
 var traversal_origin = Vector3.ZERO
 var traversal_cooldown: float = 0.0
 var last_traversal = ""
+var effects
+var parked_collider: StaticBody3D
 var car: Node3D
 var car_spawn = Vector3(3.2,0.04,3.8)
 var car_mode = ""
@@ -161,11 +163,14 @@ var orbit = 0.0
 var pitch = -.15
 var wheels
 var view_button
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_PAUSED and effects: effects.checkpoint_save()
+
 func _ready():
 	# Probe a volume, so a pole just beside the viewing ray cannot cover Kayro.
 	camera_volume.radius = .52
 	camera_sweep.shape = camera_volume
-	camera_sweep.collision_mask = 1
+	camera_sweep.collision_mask = 1 | 16
 	add_child(score)
 	updates = UpdateService.new()
 	add_child(updates)
@@ -188,6 +193,8 @@ func _ready():
 		updates.check()
 
 func clear_game():
+	effects = null
+	parked_collider = null
 	get_viewport().scaling_3d_scale = 1.0
 	active = false
 	score.intensity = 0
@@ -458,6 +465,8 @@ func expedition(index: int):
 	if rpg.journey(chapter).ending: rpg.repeat(chapter)
 	logbook = preload("res://scripts/journey.gd").new()
 	logbook.setup(self)
+	effects = preload("res://scripts/world_effects.gd").new()
+	effects.open(self)
 	scout.body.position = player.position+Vector3(1,.4,1)
 	scout.plan = 0
 	scout.goal = scout.body.position
@@ -750,7 +759,7 @@ func build_player():
 	standing_probe.radius = PLAYER_RADIUS
 	standing_probe.height = STAND_HEIGHT
 	player.collision_layer = 2
-	player.collision_mask = 1
+	player.collision_mask = 1 | 4 | 8 | 16 if not duel else 1
 	visual = attach_model(player,hero_scene,Color("#397fd5"))
 	normalize_visual(visual,1.8)
 	foot_visual_position = visual.position
@@ -773,7 +782,7 @@ const Patrol = preload("res://scripts/patrol.gd")
 func make_mob(p: Vector3,boss = false,slot = 0):
 	var b = body_at(p,0.65 if boss else 0.32,2.8 if boss else 1.8)
 	b.collision_layer = 4
-	b.collision_mask = 1
+	b.collision_mask = 1 | 2 | 4 | 16
 	var guardian = Guardian.new() if boss else null
 	var resource = enemy_scene
 	var enemy_name = str(CHAPTERS[chapter][4]) if boss else "Krazek"
@@ -795,6 +804,11 @@ func make_mob(p: Vector3,boss = false,slot = 0):
 			v.position.y -= bounds.position.y*factor
 		else:
 			normalize_visual(v,height)
+		var hitbox: CapsuleShape3D = b.get_child(0).shape
+		var scaled = model_bounds(b,v)
+		hitbox.radius = clampf(minf(scaled.size.x,scaled.size.z)*.37,.28,.59)
+		hitbox.height = maxf(hitbox.radius*2.0,minf(1.8,height))
+		b.get_child(0).position.y = hitbox.height*.5
 		var clips = find_anim(v)
 		if clips:
 			for alias in ["idle","run","attack_melee"]:
@@ -955,10 +969,12 @@ func _physics_process(delta):
 		return
 	elapsed += delta
 	tick_rpg(delta)
+	if effects: effects.tick(delta)
 	if logbook: logbook.tick(delta)
 	if valley: valley.tick(self,delta)
 	if not duel:
 		scout.tick(self,delta)
+		if effects and scout.body.is_on_floor(): effects.travel("neox",scout.body.position,"paw",1.3,.16)
 		realm.tick(self,delta)
 		realm.course_tick(self,delta)
 	score.intensity = 0 if mobs.is_empty() else (2 if wave == 4 else 1)
@@ -982,6 +998,7 @@ func _physics_process(delta):
 	traversal_cooldown = maxf(0.0,traversal_cooldown-delta)
 	if not duel and (not traversal.is_empty() or try_start_traversal(direction)):
 		advance_traversal(delta)
+		if effects: effects.reset_emitter("hero")
 		update_camera(delta)
 		update_encounters(delta)
 		if hp <= 0:
@@ -1034,6 +1051,9 @@ func _physics_process(delta):
 		else:
 			play_clip(anim,"idle")
 	player.move_and_slide()
+	if effects:
+		if player.is_on_floor(): effects.travel("hero",player.position,"boot",1.17 if sprinting else .78,.25)
+		else: effects.reset_emitter("hero")
 	if duel:
 		duel.frame(delta)
 		update_camera(delta)
@@ -1130,6 +1150,9 @@ func update_encounters(delta):
 			mob.hp = int(mob.max_hp/3.0)+1
 			if notice_timer <= 0: notify("Bouclier · Traverse les trois anneaux",2)
 		if mob.hp <= 0:
+			if effects: effects.reset_emitter("mob-%d" % b.get_instance_id())
+			# Dead enemies never keep a blocking body while their defeat animates.
+			b.collision_layer = 0
 			if logbook and mob.get("quest",false): logbook.defeated()
 			award_mob(mob)
 			mob.meter.visible = false
@@ -1327,6 +1350,8 @@ func advance_mob(mob: Dictionary, delta: float):
 		if mob.cooldown < 0.65:
 			play_clip(mob.anim,"idle")
 	b.move_and_slide()
+	if effects and b.is_on_floor() and player.position.distance_squared_to(b.position)<625.:
+		effects.travel("mob-%d" % b.get_instance_id(),b.position,"civil",1.6,.38 if mob.boss else .29)
 
 func refresh_combat_hud():
 	if not is_instance_valid(hud): return
@@ -1499,7 +1524,7 @@ func update_camera(delta: float):
 			if not safe.is_empty() and safe[0]<1.0:
 				desired = eye.lerp(desired,maxf(.0,safe[0]-.05/distance))
 	# Keep the central ray as a fallback for initial overlaps and the narrow arenas.
-	var query = PhysicsRayQueryParameters3D.create(eye,desired,1)
+	var query = PhysicsRayQueryParameters3D.create(eye,desired,1 | 16)
 	var hit = space.intersect_ray(query)
 	if not hit.is_empty(): desired = hit.position+hit.normal*.23
 	camera.global_position = desired
@@ -1668,11 +1693,17 @@ func advance_attack_hit(delta: float):
 	for mob in mobs:
 		var offset = mob.body.global_position - player.global_position
 		var flat = Vector3(offset.x,0,offset.z)
-		if absf(offset.y)<1.9 and flat.length() <= reach and (flat.length()<0.5 or facing.dot(flat.normalized()) > -0.15):
+		if absf(offset.y)<1.9 and flat.length() <= reach and (flat.length()<0.5 or facing.dot(flat.normalized()) > -0.15) and scout.visible_between(self,player.position,mob.body.position):
 			mob.hp -= damage + (valley.found*2 if valley else 0) + (4 if realm.collected == 3 else 0)
 			score.play(4,3 if action.begins_with("punch") else -2)
 			if mob.anim and mob.windup <= 0 and mob.anim.has_animation("hit"):
 				mob.anim.play("hit",.05)
+	if effects:
+		effects.strike_props(player.position,facing,reach)
+		var origin = player.position+Vector3.UP*.95
+		var q = PhysicsRayQueryParameters3D.create(origin,origin+facing*reach,1)
+		var hit = player.get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and absf(hit.normal.y)<.65: effects.impact(hit.position,hit.normal,Vector3.UP)
 
 func cancel_attack():
 	pending_hit = ""
@@ -1703,6 +1734,15 @@ func build_test_car(accent: Color):
 		wheels.speed_scale = 0
 	car_shape = BoxShape3D.new()
 	car_shape.size = Vector3(1.55,1.35,3.04)
+	parked_collider = StaticBody3D.new()
+	parked_collider.collision_layer = 16
+	parked_collider.collision_mask = 0
+	var collider = CollisionShape3D.new()
+	collider.shape = car_shape
+	collider.position.y = car_shape.size.y*.5
+	collider.position.z = 0.
+	parked_collider.add_child(collider)
+	car.add_child(parked_collider)
 
 func near_test_car() -> bool:
 	return is_instance_valid(car) and player.is_on_floor() and player.position.distance_to(car.position) < 1.95 and traversal.is_empty()
@@ -1713,6 +1753,7 @@ func car_clear_at(shape: Shape3D, p: Vector3, yaw: float, height: float) -> bool
 	query.transform = Transform3D(Basis(Vector3.UP,yaw),p+Vector3.UP*(height/2.0+0.05))
 	query.collision_mask = player.collision_mask
 	query.exclude = [player.get_rid()]
+	if is_instance_valid(parked_collider): query.exclude = [player.get_rid(),parked_collider.get_rid()]
 	return player.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
 
 func car_exit_spot() -> Dictionary:
@@ -1720,7 +1761,7 @@ func car_exit_spot() -> Dictionary:
 	for offset in [0.0,.85,-.85]:
 		for side in [1,-1]:
 			var p = player.position + Basis(Vector3.UP,car_yaw)*Vector3(side*1.52,0,offset)
-			var ray = PhysicsRayQueryParameters3D.create(p+Vector3.UP*.75,p-Vector3.UP*1.18,player.collision_mask,[player.get_rid()])
+			var ray = PhysicsRayQueryParameters3D.create(p+Vector3.UP*.75,p-Vector3.UP*1.18,1,[player.get_rid()])
 			var hit = space.intersect_ray(ray)
 			if hit.is_empty() or hit.normal.y<.72: continue
 			var point: Vector3 = hit.position+Vector3.UP*.095
@@ -1754,6 +1795,8 @@ func begin_test_car() -> bool:
 	dodge_pressed = false
 	sprinting = false
 	sync_stance_controls()
+	if is_instance_valid(parked_collider): parked_collider.collision_layer=0
+	if effects: effects.reset_emitter("hero")
 	player.position = car.position
 	player.velocity = Vector3.ZERO
 	player_collision.shape = car_shape
@@ -1768,6 +1811,8 @@ func begin_test_car() -> bool:
 
 func leave_test_car(point: Vector3, reset_car: bool = false):
 	car_mode = ""
+	if is_instance_valid(parked_collider): parked_collider.collision_layer=16
+	if effects: effects.reset_emitter("car")
 	if wheels: wheels.speed_scale = 0
 	car_timer = 0.0
 	player_collision.shape = foot_shape
@@ -1820,7 +1865,9 @@ func update_test_car(delta: float, direction: Vector2) -> bool:
 		if car_clear_at(car_shape,player.position,new_yaw,car_shape.size.y):
 			car_yaw = new_yaw
 			player_collision.rotation.y = car_yaw
-		travel = Vector3(direction.x,0,direction.y)*10.0
+			travel = Vector3(direction.x,0,direction.y)*10.0
+		else:
+			travel = Vector3.ZERO
 	player.velocity.x = move_toward(player.velocity.x,travel.x,delta*25.0)
 	player.velocity.z = move_toward(player.velocity.z,travel.z,delta*25.0)
 	if car_mode != "driving":
@@ -1828,9 +1875,22 @@ func update_test_car(delta: float, direction: Vector2) -> bool:
 		player.velocity.z = 0
 	if not player.is_on_floor():
 		player.velocity.y -= GRAVITY*delta
+	var before = player.position
+	var incoming = travel.length()
 	player.move_and_slide()
+	if effects and player.is_on_floor():
+		if car_mode=="driving": effects.travel("car",player.position,"tire",.9,car_shape.size.x)
+		if incoming>5.0 and player.position.distance_to(before)<delta*3.0:
+			for i in range(player.get_slide_collision_count()):
+				var contact=player.get_slide_collision(i)
+				if absf(contact.get_normal().y)<.65:
+					effects.impact(contact.get_position(),contact.get_normal(),Vector3.UP)
+					effects.strike_props(player.position,Vector3(travel.x,0,travel.z).normalized(),2.3)
+					break
 	visual.rotation.y = car_yaw
-	if wheels: wheels.speed_scale = travel.length()*.19
+	if wheels:
+		var speed = Vector2(player.get_real_velocity().x,player.get_real_velocity().z).length()
+		wheels.speed_scale = minf(2.2,speed*.19)
 	car.position = player.position
 	car.rotation.y = car_yaw
 	if player.position.y < -10:

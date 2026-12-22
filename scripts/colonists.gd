@@ -51,6 +51,7 @@ func setup(g,v):
 		artist.create(g,body,v.c,index)
 		var citizen=spawn(body,index,true)
 		citizen.artist=artist
+		add_body(citizen,1.65)
 	var animals=WILDLIFE[v.c]
 	for i in range(maxi(animals.size(),3 if v.eco else 5)):
 		var key=animals[i%animals.size()]
@@ -67,6 +68,7 @@ func setup(g,v):
 			if SIZES[key]<1.0: mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var a=spawn(actor,i,false)
 		a.radius=clampf(.42*SIZES[key],.22,.92)
+		add_body(a,SIZES[key])
 		a.anim=g.find_anim(skin)
 		a.key=key
 		a.base_y=skin.position.y
@@ -104,10 +106,26 @@ func spawn(body,i,human):
 	actors.append(a)
 	return a
 
+func add_body(a,height):
+	var body=AnimatableBody3D.new()
+	body.sync_to_physics=false
+	body.collision_layer=0
+	body.collision_mask=0
+	var shape=CapsuleShape3D.new()
+	shape.radius=minf(a.radius*.82,height*.38)
+	shape.height=maxf(height*.84,shape.radius*2.)
+	var c=CollisionShape3D.new()
+	c.shape=shape
+	c.position.y=shape.height*.5
+	body.add_child(c)
+	a.node.add_child(body)
+	a.collider=body
+
 func hide_all():
 	for a in actors:
 		if a.node.visible:
 			a.node.hide()
+			a.collider.collision_layer=0
 			if a.anim: a.anim.active=false
 	timer=0
 
@@ -124,6 +142,7 @@ func allocate(points,human,pos):
 		else:
 			if a.anim: a.anim.active=false
 			a.node.hide()
+			a.collider.collision_layer=0
 			pool.append(a)
 	for i in range(mini(choices.size(),pool.size())):
 		var a=pool[i]
@@ -141,6 +160,7 @@ func allocate(points,human,pos):
 		a.turn=Vector3.ZERO
 		a.node.rotation.y=a.phase
 		a.node.show()
+		a.collider.collision_layer=8
 		if a.anim: a.anim.active=true
 
 func activity(a,mode,duration,destination):
@@ -238,6 +258,10 @@ func advance(a,g,v,dt):
 	for angle in [0.,1.02*a.avoid,-1.02*a.avoid]:
 		var step=stride.rotated(Vector3.UP,angle)
 		var dest=p+step
+		var hero=g.player.position
+		var separation=Vector2(dest.x-hero.x,dest.z-hero.z).length_squared()
+		var old_distance=Vector2(p.x-hero.x,p.z-hero.z).length_squared()
+		if absf(hero.y-p.y)<1.7 and separation<pow(a.radius+(.9 if g.car_mode!="" else .32),2) and separation<old_distance: continue
 		if dest.distance_squared_to(a.home)>limit*limit: continue
 		var blocked=false
 		for hub in v.sites:
@@ -296,6 +320,8 @@ func update(g,v,dt):
 		if look.length_squared()>.01:
 			body.rotation.y=lerp_angle(body.rotation.y,atan2(look.x,look.z),minf(1,8*elapsed))
 		var t=g.elapsed+a.phase
+		if g.effects and moving and distance<24.:
+			g.effects.travel("wild-%d" % body.get_instance_id(),body.position,"civil" if a.human else "paw",1.18 if a.human else .83,.22 if a.human else clampf(a.radius*.63,.12,.43))
 		if a.human:
 			a.stride+=step.length()*(4.15 if a.activity=="flee" else 5.55)
 			if a.artist: a.artist.pose(t,moving,a.activity,a.stride,elapsed)
