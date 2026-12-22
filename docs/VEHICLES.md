@@ -1,3 +1,7 @@
-# Prototype véhicule contextuel 0.1.8
-Noxara : voiture ouverte à proximité du départ. Le bouton Conduire apparaît quand Kayro est à portée au sol, sans combat en cours. Les clips GLB board, drive et exit_vehicle sont utilisés. Joystick arcade, collisions par boîte pendant la conduite, bouton Descendre, contrôle de surface et de dégagement à la sortie, reprise de la capsule et des commandes de combat. Chute : retour au point de contrôle avec voiture réinitialisée. Aucun téléchargement de ressources en jeu.
-Limites : voiture procédurale sans GLB dédié, pas de physique de roues ni collision du véhicule stationné, pas de cheval ni dragon (assets absents du dépôt), déplacement arcade et transition d'assise à valider visuellement. Les tests headless ne constituent pas une mesure de FPS Android. Aucun changement de signature.
+# Conduite en vallée
+
+Chaque chapitre propose un véhicule à proximité du départ. Le bouton Conduire apparaît quand Kayro est à portée au sol. Le joystick commande la direction et la vitesse. Pour descendre, choisir une surface dégagée.
+
+Les cinq véhicules GLB utilisent une boîte de collision commune en conduite et une animation des roues. Le personnage est masqué dans l'habitacle. La vue subjective place la caméra au niveau du regard, sans tableau de bord. La conduite est de type arcade, sans suspension indépendante ni collision avec la carrosserie stationnée. Les deux avions effectuent des survols.
+
+Voir [le détail des chapitres](EXPEDITION.md).

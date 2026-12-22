@@ -7,51 +7,6 @@ permissions:
   contents: read
   actions: read
 jobs:
-  apk:
-    runs-on: ubuntu-latest
-    container: barichello/godot-ci:4.3
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/github-script@v7
-        with:
-          script: await require(process.env.GITHUB_WORKSPACE + '/tools/unpack.cjs')()
-      - name: Extract original chapter models
-        run: sh tools/prepare.sh
-      - name: Configure export templates and Android SDK
-        shell: bash
-        run: |
-          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config/godot"
-          if [ "$HOME" != /root ]; then
-            cp -a /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/"
-          fi
-          sdkmanager --sdk_root="$ANDROID_HOME" --install "platforms;android-34" "build-tools;34.0.0"
-          java -version
-          test -f "$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk"
-          test -f /root/debug.keystore
-          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<'SETTINGS'
-          [gd_resource type="EditorSettings" format=3]
-          [resource]
-          export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
-          export/android/android_sdk_path = "/usr/lib/android-sdk"
-          export/android/debug_keystore = "/root/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
-          SETTINGS
-          mkdir -p build
-      - name: Import
-        run: godot --headless --editor --path . --import
-      - name: Build x86_64 for Android emulator
-        run: |
-          sed -i '/^func _ready():/a\	call_deferred("_qa_android")' scripts/game.gd
-          test -f tests/telemetry.txt
-          cat tests/telemetry.txt >> scripts/game.gd
-          sed -i 's|arm64-v8a=true|arm64-v8a=false|;s|x86_64=false|x86_64=true|' export_presets.cfg
-          godot --headless --export-debug Android build/qa.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: emulator
-          path: build/qa.apk
-          retention-days: 1
   render:
     runs-on: ubuntu-latest
     container: barichello/godot-ci:4.3
@@ -76,44 +31,3 @@ jobs:
         with:
           name: portraits
           path: /tmp/shots
-  android:
-    needs: apk
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: emulator
-      - run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - run: |
-          Xvfb :92 -screen 0 1280x1024x24 -ac >/tmp/display.log 2>&1 &
-          echo DISPLAY=:92 >> "$GITHUB_ENV"
-          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          ram-size: 4096M
-          disk-size: 6G
-          emulator-options: -no-window -gpu host -noaudio -no-boot-anim -no-snapshot
-          script: |
-            adb shell wm size 432x768
-            adb shell settings put secure immersive_mode_confirmations confirmed
-            adb install -r qa.apk
-            adb shell monkey -p com.sync30.kayro 1
-            sleep 20
-            adb exec-out screencap -p > launch.png
-            sleep 13
-            adb exec-out screencap -p > valley.png
-            sleep 60
-            adb exec-out screencap -p > view.png
-            adb shell dumpsys meminfo com.sync30.kayro | head -38
-            adb logcat -d -s godot AndroidRuntime | grep -E "KAYRO_METRICS|ERROR|GL_MAX|OpenGL API|Exception" | tail -90
-            adb shell pidof com.sync30.kayro
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: device
-          path: '*.png'

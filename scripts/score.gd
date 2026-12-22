@@ -18,18 +18,20 @@ func _ready():
 		var voice = AudioStreamPlayer.new()
 		add_child(voice)
 		voices.append(voice)
-	for kind in range(6):
+	for kind in range(9):
 		notes[kind] = instrument(kind)
 
 func instrument(kind):
 	var rate = 22050
-	var length = [1.65,0.65,0.31,0.17,0.32,0.7][kind]
+	var length = [1.65,0.65,0.31,0.17,0.32,0.7,1.9,1.4,.2][kind]
 	var data = PackedByteArray()
 	var samples = int(rate*length)
 	data.resize(samples*2)
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 751
 	var last = 0.0
+	var low = 0.0
+	var high = 0.0
 	for i in range(samples):
 		var t = float(i)/rate
 		var p = TAU*220*t
@@ -42,6 +44,12 @@ func instrument(kind):
 			3: v = (noise-last)*0.45*exp(-36*t)
 			4: v = (noise*0.38+0.58*sin(p*(0.6-t)))*exp(-16*t)
 			5: v = (0.5*sin(p*2)+0.25*sin(p*3)+0.2*sin(p*4.01))*exp(-6*t)
+			6,7:
+				low += .035*(noise-low)
+				high += .28*(noise-high)
+				var swell = pow(sin(PI*t/length),2.0)
+				v = (low*1.6 if kind==6 else (high-low)*.48)*swell*(.8+.2*sin(12*t))
+			8: v = (.5*sin(p*.39)+.32*noise)*exp(-25*t)+.18*noise*exp(-49*absf(t-.068))
 		last = noise
 		data.encode_s16(i*2,int(30000*v*minf(1,(length-t)*24)*minf(1,t*1200)))
 	var sound = AudioStreamWAV.new()

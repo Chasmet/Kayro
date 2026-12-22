@@ -10,6 +10,8 @@ func run_test():
 		g.expedition(i)
 		for f in range(20): await physics_frame
 		assert(g.player.is_on_floor())
+		assert(g.companion.global_position.distance_to(g.scout.body.global_position)<1.0)
+		assert(g.companion.global_position.distance_to(g.player.global_position)<5.0)
 		assert(g.wheels and g.valley.caches.size()==3 and g.valley.movers.size()>0)
 		g.cycle_view()
 		assert(not g.visual.visible)

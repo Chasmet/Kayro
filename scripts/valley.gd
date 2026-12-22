@@ -17,7 +17,8 @@ var movers = []
 var plane
 var leviathan
 var eco = false
-var trail
+var wind_timer = 0.0
+var step_distance = 0.0
 var bounds_x = 56
 const CLIMATES = ["89965a","678848","d4b37b","6d866f","72a897","96adaf","a77a57","778583","686a63","8d749f"]
 const ZONES = ["Vallon des épaves","Bois des lucioles","Col des stèles","Corniche orbitale","Rives du sanctuaire","Passe du givre","Caldeira rouge","Crêtes suspendues","Avant-poste","Vallée des échos"]
@@ -90,7 +91,6 @@ func init(g):
 	g.car_spawn.y = maxf(g.car_spawn.y,.18)
 	g.player.position = g.checkpoint
 	g.player.floor_snap_length = .45
-	g.companion.position = g.checkpoint+Vector3(1,g.companion_floor_offset,1)
 	if not is_instance_valid(g.car): g.build_test_car(g.CHAPTERS[c][2])
 	g.car.position = g.car_spawn
 	g.update_camera(1)
@@ -163,7 +163,7 @@ func build_land(g):
 		var block = g.box(root,Vector3(i*2,y-.52,mid),Vector3(2.01,1,4),Color.WHITE,true)
 		block.get_child(0).material_override = wall
 		if i%2==0:
-			g.box(root,Vector3(i*2,y-5,mid),Vector3(1.5,9,3.8),Color.WHITE).get_child(0).material_override = wall
+			g.box(root,Vector3(i*2,y-5,mid),Vector3(1.5,9,3.8),Color.WHITE,true).get_child(0).material_override = wall
 	# Keep the approaches to the old jump course intact.
 	for x in [-1,1]:
 		var edge = g.box(root,Vector3(x*31.8,4,6),Vector3(48.5,14,.4),Color.WHITE,true)
@@ -312,7 +312,7 @@ func populate(g):
 		actor.add_child(model)
 		var h = {"Renard":.66,"Lapin":.38,"Chevreuil":1.55,"Herisson":.29,"ecureuil":.32,"triceraptor":3.45,"Blaireau":.54,"Sanglier":1.12,"Lynx":.89,"Ourson":.93}[key]
 		g.normalize_visual(model,h)
-		movers.append({"node":actor,"anim":g.find_anim(model),"home":actor.position,"phase":i*2.8,"panic":0.0,"key":key})
+		movers.append({"node":actor,"base_y":model.position.y,"anim":g.find_anim(model),"home":actor.position,"phase":i*2.8,"panic":0.0,"key":key})
 	if c==4:
 		leviathan = Node3D.new()
 		root.add_child(leviathan)
@@ -339,6 +339,18 @@ func tick(g,dt):
 		root.visible = false
 		return
 	root.visible = true
+	if pos.z>6:
+		wind_timer -= dt
+		if wind_timer<=0:
+			wind_timer = 1.15
+			g.score.play(6,2*sin(g.elapsed),-23)
+			var shore = Vector2(pos.x,pos.z-length*.49).length()
+			if shore<32: g.score.play(7,1,-17-shore*.7)
+		if g.car_mode=="" and g.player.is_on_floor():
+			step_distance += Vector2(g.player.velocity.x,g.player.velocity.z).length()*dt
+			if step_distance>1.55:
+				step_distance = 0
+				g.score.play(8,-3+2*sin(12*g.elapsed),-28 if g.crouching else -20)
 	if leviathan:
 		var t = g.elapsed*.45
 		leviathan.position = Vector3(sin(t)*2,-1.62+.44*sin(3*t),length*.43+7*cos(t))
@@ -351,6 +363,7 @@ func tick(g,dt):
 		var animal = a.node
 		var d = pos.distance_to(animal.position)
 		animal.visible = d<78
+		if a.anim: a.anim.active = d<78
 		if d>78: continue
 		var time = g.elapsed+a.phase
 		var dir = animal.position-pos
@@ -362,6 +375,10 @@ func tick(g,dt):
 		elif rest: next = animal.position
 		var delta = next-animal.position
 		delta.y = 0
+		if a.key=="ecureuil":
+			var hop = absf(sin(time*(15.0 if flee else 8.0))) if delta.length()>.05 else 0.0
+			animal.get_child(0).position.y = a.base_y+.12*hop
+			animal.rotation.x = -.24*hop
 		if delta.length()>.05:
 			var step = delta.limit_length(dt*(4.1 if flee else 1.3))
 			var test = animal.position+step

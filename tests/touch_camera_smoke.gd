@@ -13,6 +13,21 @@ func run_test():
 	assert(control.handle_press(1,center))
 	control.update_stick(center+Vector2(0,-82))
 	assert(game.move_touch.y < -0.9)
+	assert(control.handle_press(12,Vector2(350,380)))
+	var swipe = InputEventScreenDrag.new()
+	swipe.index = 12
+	swipe.relative = Vector2(30,18)
+	control._input(swipe)
+	assert(absf(game.orbit)>.03 and game.move_touch.y<-.9)
+	assert(control.handle_release(12))
+	game.view_button.pressed.emit()
+	assert(game.perspective==1 and not game.visual.visible)
+	game.view_button.pressed.emit()
+	assert(game.perspective==2 and game.visual.visible)
+	game.view_button.pressed.emit()
+	assert(game.perspective==0)
+	game.orbit = 0
+	game.pitch = -.15
 	var start = game.player.position
 	for i in range(12):
 		await physics_frame

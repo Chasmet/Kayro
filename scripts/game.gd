@@ -162,6 +162,7 @@ func _ready():
 		updates.check()
 
 func clear_game():
+	get_viewport().scaling_3d_scale = 1.0
 	active = false
 	score.intensity = 0
 	realm = null
@@ -848,7 +849,7 @@ func _physics_process(delta):
 		score.play(3,-5,-11)
 		dodge_timer = 0.34
 		invuln = 0.45
-		dodge_vector = Vector3(float(dodge_side),0,0) if dodge_side != 0 else facing
+		dodge_vector = Vector3(float(dodge_side),0,0).rotated(Vector3.UP,orbit) if dodge_side != 0 else facing
 		last_dodge = "dodge_left" if dodge_side < 0 else ("dodge_right" if dodge_side > 0 else "dodge")
 		cancel_attack()
 		play_first_clip(anim,[last_dodge,"dodge","roll"])
@@ -1354,7 +1355,7 @@ func cancel_attack():
 	attack_queue.clear()
 	attack_pressed = false
 
-# First contextual vehicle: a lightweight procedural open car, no extra asset.
+# Chapter-specific vehicle with a shared arcade collision shape.
 func build_test_car(accent: Color):
 	car = Node3D.new()
 	world.add_child(car)
@@ -1389,15 +1390,18 @@ func car_clear_at(shape: Shape3D, p: Vector3, yaw: float, height: float) -> bool
 	return player.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
 
 func car_exit_spot() -> Dictionary:
-	for side in [1,-1]:
-		var p = player.position + Basis(Vector3.UP,car_yaw)*Vector3(side*1.52,0,0)
-		var ray = PhysicsRayQueryParameters3D.create(p+Vector3.UP*0.75,p-Vector3.UP*0.60,player.collision_mask,[player.get_rid()])
-		var hit = player.get_world_3d().direct_space_state.intersect_ray(ray)
-		if hit.is_empty():
-			continue
-		var point: Vector3 = hit.position+Vector3.UP*0.04
-		if hit.normal.y > 0.7 and car_clear_at(standing_probe,point,0.0,STAND_HEIGHT):
-			return {"position":point}
+	var space = player.get_world_3d().direct_space_state
+	for offset in [0.0,.85,-.85]:
+		for side in [1,-1]:
+			var p = player.position + Basis(Vector3.UP,car_yaw)*Vector3(side*1.52,0,offset)
+			var ray = PhysicsRayQueryParameters3D.create(p+Vector3.UP*.75,p-Vector3.UP*1.18,player.collision_mask,[player.get_rid()])
+			var hit = space.intersect_ray(ray)
+			if hit.is_empty() or hit.normal.y<.72: continue
+			var point: Vector3 = hit.position+Vector3.UP*.095
+			ray.from = player.position+Vector3.UP*.82
+			ray.to = point+Vector3.UP*.82
+			if space.intersect_ray(ray).is_empty() and car_clear_at(standing_probe,point,0.0,STAND_HEIGHT):
+				return {"position":point}
 	return {}
 
 func vehicle_clip(clip: String, loop: bool) -> float:
