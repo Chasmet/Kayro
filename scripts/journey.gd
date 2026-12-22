@@ -245,7 +245,7 @@ void fragment() {
 			g.box(point,Vector3.UP*.5,Vector3(.22,1,.22),Color("23435d"))
 			g.box(point,Vector3.UP*.98,Vector3(.16,.16,.16),MINT,false,true)
 		if q.kind=="escort": g.box(point,Vector3.UP*.44,Vector3(.08,.86,.08),MINT,false,true)
-		var title = q.item
+		var title = Locale.t(q.item)
 		if q.kind=="signal": title = "Balise "+str(i+1)
 		if q.kind=="escort": title += " "+str(i+1)
 		signpost(point,title,Vector3.UP*1.72,GOLD)
@@ -258,13 +258,13 @@ void fragment() {
 func instruction():
 	var q = current()
 	match q.kind:
-		"rescue": return "Brise les deux verrous qui emprisonnent "+q.npc+"."
-		"hunt": return "Élimine les trois adversaires avec Néox."
-		"guard": return "Protège "+q.npc+" des trois assaillants. Au dixième impact, il faudra recommencer."
-		"signal": return "Accorde les balises dans cet ordre  •  %d → %d → %d" % [signal_order[0]+1,signal_order[1]+1,signal_order[2]+1]
-		"escort": return "Marche avec "+q.npc+" jusqu’aux deux repères. Attends que l’escorte te rejoigne."
-		"explore": return "Examine les deux indices à proximité."
-		_: return "Récupère les trois objets signalés autour du site."
+		"rescue": return Locale.t("Brise les deux verrous qui emprisonnent %s.") % q.npc
+		"hunt": return Locale.t("Élimine les trois adversaires avec Néox.")
+		"guard": return Locale.t("Protège %s des trois assaillants. Au dixième impact, il faudra recommencer.") % q.npc
+		"signal": return Locale.t("Accorde les balises dans cet ordre  •  %d → %d → %d") % [signal_order[0]+1,signal_order[1]+1,signal_order[2]+1]
+		"escort": return Locale.t("Marche avec %s jusqu’aux deux repères. Attends que l’escorte te rejoigne.") % q.npc
+		"explore": return Locale.t("Examine les deux indices à proximité.")
+		_: return Locale.t("Récupère les trois objets signalés autour du site.")
 
 func begin():
 	close_page()
@@ -510,12 +510,12 @@ func refresh_navigation():
 		if not walking and dist<7.0: order = "Descends pour parler à "+q.npc
 		action.visible = walking and dist<3.2
 		if action.visible:
-			action.text = "Dialoguer  ·  "+q.npc
+			action.text = Locale.t("Dialoguer")+"  ·  "+q.npc
 			order = "Touche « Dialoguer »"
 		if dist>20: follow_path(hub,title,order)
 		else: aim(hub,title,order,false,action.visible)
 		return
-	var order = BOOK.TASKS[g.chapter][index]
+	var order = Locale.t(BOOK.TASKS[g.chapter][index])
 	if markers.is_empty():
 		action.hide()
 		var foe = nearest_foe()
@@ -532,14 +532,14 @@ func refresh_navigation():
 		order = "Active la balise %d  ·  %d/3" % [id+1,step]
 	else: order += "  %d/%d" % [step,markers.size()]
 	action.visible = walking and close
-	if not walking and dist<24: order = "Descends du véhicule"
+	if not walking and dist<24: order = Locale.t("Descends du véhicule")
 	elif action.visible:
 		if q.kind=="escort" and npc.global_position.distance_to(goal)>2.55:
 			action.hide()
-			order = "Attends "+q.npc+" au repère"
+			order = Locale.t("Attends %s au repère") % q.npc
 		else:
-			action.text = VERBS[q.kind]+"  ·  "+q.item
-			if q.kind=="signal": action.text = "Activer la balise %d" % (id+1)
+			action.text = Locale.t(VERBS[q.kind])+"  ·  "+Locale.t(q.item)
+			if q.kind=="signal": action.text = Locale.t("Activer la balise %d") % (id+1)
 	aim(goal,title,order,false,action.visible)
 
 func paragraph(parent,words,size,color=Color("e3eaf5")):

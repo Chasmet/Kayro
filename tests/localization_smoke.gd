@@ -1,10 +1,24 @@
 extends SceneTree
 
 const Locale = preload("res://scripts/localization.gd")
+const Story = preload("res://scripts/chronicles.gd")
 
 func _initialize():
 	Locale.setup()
 	assert(Locale.CODES.size() == 7)
+	var keys = {}
+	for row in Locale.ROWS:
+		assert(not keys.has(row[0]))
+		keys[row[0]] = true
+	var count=0
+	for i in range(Story.STORIES.size()):
+		assert(keys.has(Story.STORIES[i].title))
+		for q in Story.STORIES[i].quests:
+			assert(keys.has(q.name) and keys.has(q.item))
+			count+=1
+		for task in Story.TASKS[i]:
+			assert(keys.has(task))
+	assert(count==50)
 	for i in range(Locale.CODES.size()):
 		var code = Locale.CODES[i]
 		assert(Locale.choose(code))
