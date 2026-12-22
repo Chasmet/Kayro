@@ -47,6 +47,9 @@ jobs:
           timeout 360 godot --headless --fixed-fps 60 --script tests/chronicles.gd 2>&1 | tee /tmp/story.log
           test "$(grep -c QUEST_OK /tmp/story.log)" -eq 50
           grep -q CHRONICLES_OK /tmp/story.log
+          timeout 210 godot --headless --fixed-fps 60 --script tests/village_input.gd 2>&1 | tee /tmp/village.log
+          grep -q KAYRO_UI_WALK_OK /tmp/village.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/village.log
           timeout 150 godot --headless --fixed-fps 60 --script tests/quest_ai.gd 2>&1 | tee /tmp/ai.log
           grep -q KAYRO_QUEST_AI_OK /tmp/ai.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/story.log /tmp/ai.log

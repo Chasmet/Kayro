@@ -357,7 +357,7 @@ func tick(dt):
 	if npc_anim: npc_anim.active = dist<42
 	target = hub
 	var label = SITES[index]+" • "+q.npc
-	action.hide()
+	var prompt = false
 	var walking = g.car_mode==""
 	if not started:
 		if hub.x!=0 and absf(p.z-hub.z)>9 and absf(p.x-hub.x)>11:
@@ -370,7 +370,7 @@ func tick(dt):
 				label="Rejoins la piste"
 		if walking and dist<3.2:
 			action.text = "Dialoguer  ·  "+q.npc
-			action.show()
+			prompt = true
 		elif dist<5 and not walking: label = "Descendre du véhicule"
 	elif markers.is_empty():
 		for m in g.mobs:
@@ -387,7 +387,8 @@ func tick(dt):
 		if walking and markers[near_item].global_position.distance_to(p)<=2.35:
 			action.text=VERBS[q.kind]
 			if q.kind=="signal": action.text+=" · "+str(near_item+1)
-			action.show()
+			prompt = true
+	action.visible = prompt
 	if not walking and dist<7: label="Descendre du véhicule"
 	var diff = (target-p).rotated(Vector3.UP,-g.orbit)
 	var bearing = roundi(atan2(diff.x,-diff.z)*4/PI)

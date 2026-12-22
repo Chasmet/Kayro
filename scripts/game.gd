@@ -193,6 +193,7 @@ func clear_game():
 	if is_instance_valid(world):
 		remove_child(world)
 		world.queue_free()
+		world = null
 	if is_instance_valid(ui):
 		remove_child(ui)
 		ui.queue_free()

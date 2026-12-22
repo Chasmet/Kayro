@@ -45,11 +45,11 @@ def main():
     # and exercises the three cameras. Do not release if that test fails.
     if TAG == "v0.1.18":
         for _ in range(24):
-            run = json.loads(api(API+"/actions/runs/51041021518"))
+            run = json.loads(api(API+"/actions/runs/51041915624"))
             if run["status"] == "completed":
                 break
             time.sleep(10)
-        if run.get("conclusion") != "success" or run["head_sha"] != "0110a58fb91c781de8442e89b5e72f05f298e3d4":
+        if run.get("conclusion") != "success" or run["head_sha"] != "c8bf82141056e5e6e5ea854576499883799048aa":
             raise RuntimeError("Inspect Android 14 QA before publication")
         print("Android 14 quest, journal and saved profile verified.")
     old = pathlib.Path("/tmp/KAYRO-previous.apk")
