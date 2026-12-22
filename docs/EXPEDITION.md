@@ -1,4 +1,4 @@
-# KAYRO 0.1.15 • Expédition
+# KAYRO 0.1.16 • Expédition
 
 Depuis Jouer, Chapitres ou Monde suivant, chaque arrivée commence près d’un véhicule, en amont du parcours de combat. Deux pistes contournent le bassin. Un pont les relie. Les arches signalent la direction des arènes. Dans chaque vallée, trois reliques hors piste rapportent chacune jusqu’à 25 PV et deux points de dégâts au corps à corps pour la durée du chapitre. Les anneaux du parcours d’origine restent accessibles.
 

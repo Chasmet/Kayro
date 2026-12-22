@@ -69,11 +69,12 @@ func init(g):
 	env.fog_density = .0032
 	var suns = g.world.find_children("*","DirectionalLight3D",false,false)
 	suns[0].light_energy = .76
+	suns[0].directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	suns[0].directional_shadow_max_distance = 36
 	suns[1].light_energy = .18
 	g.get_viewport().scaling_3d_scale = .65 if eco else .89
 	env.fog_light_color = Color("c2d5dd").lerp(g.CHAPTERS[c][2],.16)
 	g.camera.far = 370
-	g.world.find_children("*","DirectionalLight3D",false,false)[0].directional_shadow_max_distance = 51
 	build_land(g)
 	decorate(g)
 	flush()
@@ -113,11 +114,16 @@ func height(x: float,z: float):
 	var base = sin(t*TAU*1.6+c)*2.1+2.9+1.35*sin(z*.043+.04*x)
 	var y = hill*(base+height_noise.get_noise_2d(x,z)*away*6.7+away*3)
 	y += 13*smoothstep(42,56,absf(x))+9*smoothstep(length-5,length+9,z)
-	var slope = lerpf(y,-2.35,lake)
+	# The ford leaves feet in shallow water. A graded stone approach reaches the bridge.
+	var slope = lerpf(y,-1.04,lake)
+	var span = length*.49
+	var deck = sin(.49*TAU*1.6+c)*2.1+2.9+1.35*sin(span*.043)
+	var approach = (1.0-smoothstep(2.0,6.0,absf(x)))*(1.0-smoothstep(3.0,22.0,absf(z-span)))
+	slope = lerpf(slope,deck,approach)
 	# Grade both bridge approaches to the same level, without curbs.
 	if absf(z-length*.49)<11 and absf(x)<21:
 		var mid = length*.49
-		var level = sin(.49*TAU*1.6+c)*2.1+2.9+1.35*sin(mid*.043)
+		var level = deck
 		var land = smoothstep(5,9,absf(x))*(1.0-smoothstep(11,21,absf(x)))
 		slope = lerpf(slope,level,land*(1.0-smoothstep(2,11,absf(z-mid))))
 	return slope
@@ -151,7 +157,8 @@ func build_land(g):
 	surface.normal_enabled = true
 	surface.normal_texture = texture("coast_sand_rocks_02","nor_gl")
 	surface.uv1_scale = Vector3(3,9,1)
-	g.mesh(root,water,Vector3(0,-.69,length*.49),surface)
+	var pool = g.mesh(root,water,Vector3(0,-.69,length*.49),surface)
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var drift = root.create_tween().set_loops()
 	drift.tween_property(surface,"uv1_offset",Vector3(1,1,0),24)
 	drift.tween_property(surface,"uv1_offset",Vector3.ZERO,0)
@@ -337,8 +344,10 @@ func tick(g,dt):
 	var pos = g.player.position
 	if pos.z < -17:
 		root.visible = false
+		g.camera.far = 150
 		return
 	root.visible = true
+	g.camera.far = 370
 	if pos.z>6:
 		wind_timer -= dt
 		if wind_timer<=0:
@@ -353,8 +362,8 @@ func tick(g,dt):
 				g.score.play(8,-3+2*sin(12*g.elapsed),-28 if g.crouching else -20)
 	if leviathan:
 		var t = g.elapsed*.45
-		leviathan.position = Vector3(sin(t)*2,-1.62+.44*sin(3*t),length*.43+7*cos(t))
-		leviathan.rotation.y = atan2(2*cos(t),-7*sin(t))
+		leviathan.position = Vector3(3.85+1.7*sin(t),-1.62+.44*sin(3*t),length*.39+4*cos(t))
+		leviathan.rotation.y = atan2(1.7*cos(t),-4*sin(t))
 	if plane:
 		var theta = g.elapsed*.26
 		plane.position = Vector3(80*sin(theta),28+6*cos(theta*2),length*.52+92*cos(theta))
