@@ -153,6 +153,13 @@ jobs:
           timeout 90 godot --headless --path . --script res://tests/enemy_ai_smoke.gd 2>&1 | tee /tmp/kayro-enemy-ai.log
           grep -q KAYRO_ENEMY_AI_OK /tmp/kayro-enemy-ai.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/kayro-enemy-ai.log
+      - name: Check patrol scale and label visibility on Pluto
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 105 godot --headless --fixed-fps 60 --script tests/combat_readability.gd 2>&1 | tee /tmp/labels.log
+          grep -q KAYRO_LABELS_OK /tmp/labels.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/labels.log
       - name: Validate three arena gates and boss progression
         shell: bash
         run: |
@@ -169,11 +176,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.21
+      - name: Publish compatible test update v0.1.22
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.21"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.22"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py

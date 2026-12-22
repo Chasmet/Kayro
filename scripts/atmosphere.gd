@@ -15,18 +15,22 @@ const PALETTES = [
 ]
 # Densité au km, énergie directe, diffuse, couverture nuageuse, hauteur angulaire.
 const LEVELS = [
-	[2.05,.94,.33,.16,.205], [1.32,.96,.35,.80,.262],
-	[.23,1.12,.22,.0,.147], [3.25,.44,.69,.97,.185],
-	[2.70,.47,.58,.54,.128], [.36,.90,.30,.0,.172],
-	[.61,.91,.28,.0,.198], [.16,1.05,.24,.0,.142],
-	[.28,.96,.27,.0,.172], [.75,.79,.34,.0,.174]
+	[2.05,.94,.33,.16,.154], [1.32,.96,.35,.80,.244],
+	[.23,1.12,.22,.0,.113], [3.25,.44,.69,.97,.105],
+	[2.70,.47,.58,.54,.037], [.36,.90,.30,.0,.100],
+	[.61,.91,.28,.0,.162], [.16,1.05,.24,.0,.049],
+	[.28,.96,.27,.0,.100], [.75,.79,.34,.0,.074]
 ]
+
+# Shared with the walkable terrain. No additional image decoding at runtime.
+const BASALT = ["red_mud_stones","rock_wall_02","dark_rock","rock_wall_02","coral_gravel","snow_02","dark_rock","moon_02","rock_wall_02","snow_floor"]
 
 func apply(g,env,sky):
 	var i: int = g.chapter
 	var p = PALETTES[i]
 	var limits = LEVELS[i]
 	sky.set_shader_parameter("world_index",i)
+	sky.set_shader_parameter("bedrock",load("res://assets/nature/"+BASALT[i]+"_diff_1k.jpg"))
 	sky.set_shader_parameter("zenith",Color(p[0]))
 	sky.set_shader_parameter("haze",Color(p[1]))
 	sky.set_shader_parameter("mountain",Color(p[2]))
@@ -57,50 +61,83 @@ func apply(g,env,sky):
 	lights[1].light_energy = .12 if i in [0,1,3,4] else .065
 	sky.set_shader_parameter("sun_dir",lights[0].transform.basis.z.normalized())
 
-# Horizon au-delà du plan de coupe, en une lecture de texture. Les deux chaînes sont
-# échantillonnées sur des cercles pour éviter une couture en tournant la caméra.
+# Three independent profiles in one periodic lookup. The last channel stores
+# broad facets, never the derivative of a one-pixel ridge. The shader bends the
+# illuminated facets down the slope instead of projecting them vertically.
 func profile(c: int, rise: float, eco: bool):
 	var noise = FastNoiseLite.new()
 	noise.seed = 7951+889*c
 	noise.frequency = 1.0
-	noise.fractal_octaves = 5
-	noise.fractal_gain = .56
+	noise.fractal_octaves = 3
+	noise.fractal_gain = .43
 	var n = 1024 if eco else 2048
 	var image = Image.create(n,1,false,Image.FORMAT_RGBA8)
-	var main = PackedFloat32Array()
-	var near_range = PackedFloat32Array()
-	var focus = [-.087,.012,.124,-.141,.089,-.07,.06,-.12,.022,.085][c]
+	var focus = [.0,.056,.124,-.141,.089,-.07,.06,-.12,.022,.085][c]
 	for j in range(n):
 		var a = TAU*j/n
 		var sx = sin(a)
 		var sz = cos(a)
-		var lobe = absf(atan2(sin(a-focus),cos(a-focus)))
-		var mass = noise.get_noise_2d(6*sx,6*sz)
-		var face = noise.get_noise_2d(29*sx,29*sz)
-		var shape = .52+mass*.47+face*.17
-		var crest = clampf(1.0-lobe*3.35,0,1)
+		var offset = atan2(sin(a-focus),cos(a-focus))
+		var lobe = absf(offset)
+		var mass = noise.get_noise_2d(3.1*sx,3.1*sz)
+		var broken = noise.get_noise_2d(10.2*sx,10.2*sz)
+		var grain = noise.get_noise_2d(44*sx,44*sz)
+		var shelf = noise.get_noise_2d(5.5*sx+6.6,5.5*sz-1.6)
+		var talus = noise.get_noise_2d(8.7*sx+1.4,8.7*sz+9.4)
+		var shape = .45+.32*mass+.105*broken
+		var mid = .29+.24*shelf+.08*broken
+		var base = .126+.12*talus+.045*shelf
+		var tooth = .044
 		match c:
-			0: # Mesa de grès et remparts stratifiés.
-				shape = .39+.49*smoothstep(-.28,.21,mass)+.10*face
-				crest = .42+.5*(1.0-smoothstep(.082,.154,lobe))
-			1: # Massif central et arêtes alpines.
-				shape += .11*(1.0-absf(face))
-				crest = 1.02-2.85*lobe+.11*cos(lobe*59)
-			2,7: # Lèvre irrégulière d’un cratère érodé.
-				crest = .49+.48*exp(-absf(lobe-.116)*16)
-			3,6: # Large volcan bouclier, cratère au sommet.
-				crest = 1.08-2.1*lobe-.38*(1.-smoothstep(.0,.045,lobe))
-			4: # Cordons bas de dunes avec levées parallèles.
-				shape = .52+mass*.28+.095*cos(43*a+2*mass)
-				crest = .93-1.6*lobe+.08*cos(lobe*53)
-			5,8:
-				crest = 1.-2.1*lobe-.22*absf(sin(lobe*49.))
+			0:
+				# The road looks between two flat-topped buttes on Mars.
+				var west = 1.0-smoothstep(.058,.142,absf(offset+.193))
+				var east = 1.0-smoothstep(.046,.162,absf(offset-.214))
+				var valley = 1.0-smoothstep(.23,.41,lobe)
+				var plateau = .22+.54*smoothstep(-.21,.34,mass)
+				shape = lerpf(plateau,.19+.76*west+.57*east,valley)+.031*broken
+				mid = .15+.25*smoothstep(.035,.24,absf(offset+.046))+.17*shelf
+				base = .087+.12*talus+.12*smoothstep(.02,.18,lobe)
+				tooth = .018
+			1:
+				# Overlapping asymmetric alpine summits and two lower passes.
+				var peak = 1.01-lobe*(3.74 if offset<0 else 4.85)
+				var west = .80-3.49*absf(offset+.16)
+				var east = .69-2.85*absf(offset-.145)
+				var group = maxf(peak,maxf(west,east))
+				shape = maxf(shape*.86,group)+.102*broken
+				mid = .193+.21*shelf+.26*smoothstep(.02,.175,absf(offset+.075))
+				base = .086+.15*talus+.13*smoothstep(.018,.19,lobe)
+				tooth = .072
+			2:
+				shape = maxf(shape,.86-2.1*absf(lobe-.29))+.032*broken
+			3,6:
+				shape = maxf(shape*.83,.99-1.86*lobe-.31*(1.-smoothstep(.0,.08,lobe)))
+				if c==6: mid = .23+.19*broken+.11*sin(13*a)
+			4:
+				shape = .39+.24*mass+.085*cos(19*a+mass)
+				mid = .185+.103*cos(25*a+2.3*shelf)
+				base = .075+.063*talus
+				tooth = .008
+			5:
+				shape = .38+.24*shelf+.24*absf(sin(a*12.+.8*mass))
+				mid = .235+.12*cos(19*a)+.14*broken
+			7:
+				# Low broken crater rims leave the airless sky visible.
+				shape = .22+.53*smoothstep(.011,.24,lobe)+.12*broken+.09*mass
+				mid = .12+.12*shelf
+				base = .04+.07*talus
+				tooth = .026
+			8:
+				shape = .55+.24*cos(a*14.+mass)+.16*broken
 			9:
-				crest = .89-1.5*lobe+.13*cos(31*lobe)
-		main.append(clampf(maxf(shape,crest+.16*face+.08*mass)*rise,.023,.34))
-		near_range.append(clampf((.32+.31*noise.get_noise_2d(15*sx,15*sz)+.09*face)*rise,.015,.19))
-	for j in range(n):
-		var rim = main[(j+1)%n]-main[(j+n-1)%n]
-		var slope = near_range[(j+1)%n]-near_range[(j+n-1)%n]
-		image.set_pixel(j,0,Color(main[j]*2.7,near_range[j]*3.5,clampf(.5+rim*n*.029,0,1),clampf(.5+slope*n*.045,0,1)))
+				shape = .38+.27*mass+.14*shelf+.24*smoothstep(.08,.38,lobe)
+				mid = .18+.14*shelf+.067*cos(a*11.)
+				base = .076+.06*talus
+				tooth = .032
+		var far_h = clampf((shape+tooth*grain)*rise,.003,.316)
+		var mid_h = clampf((mid+.43*tooth*grain)*rise,.002,.205)
+		var near_h = clampf((base+.24*tooth*grain)*rise,.001,.12)
+		var facets = noise.get_noise_2d(12*sx+2.8,12*sz-7.5)
+		image.set_pixel(j,0,Color(far_h*3.,mid_h*4.,near_h*7.,.5+.49*facets))
 	return ImageTexture.create_from_image(image)

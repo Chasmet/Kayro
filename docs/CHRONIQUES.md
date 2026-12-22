@@ -1,4 +1,4 @@
-# KAYRO 0.1.21 • Sur les traces de l’Aurore
+# KAYRO 0.1.22 • Sur les traces de l’Aurore
 
 À minuit, toutes les horloges de Valles Marineris perdent une minute. Le courrier d’un paquebot disparu arrive encore chaud. Kayro et Néox remontent la piste à travers dix mondes pour découvrir à qui profitent toutes ces minutes volées.
 
