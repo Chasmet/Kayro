@@ -77,7 +77,11 @@ func _qa_android():
 	player.position=Vector3(0,.1,-24.5)
 	update_camera(1)
 	invuln=30.
-	await _qa_pause(5100)
+	await _qa_pause(6500)
+	var labels=0
+	for m in mobs:
+		if m.meter.visible: labels+=1
+	print("QA_FIGHT_LABELS ",labels)
 	print("QA_FIGHT ",player.position," ",wave," ",mobs.size())
 	if wave==1 and not mobs.is_empty(): print("BASIN_OK")
 	else: print("QA_STOP combat")

@@ -734,8 +734,19 @@ func make_mob(p: Vector3,boss = false,slot = 0):
 		resource = load(MODELS[id])
 		enemy_name = {"Accord":"Accord-Faille","Contre":"Contre-Pic","Porte":"Porte-Échasse","Maree":"Marée Cubique","EclatVide":"Éclat-Vide","FaimPlis":"Faim-Plis","NacreCreuse":"Nacre Creuse","Vitrail":"Vitrail","vorthex":"Vorthex"}.get(id,id)
 	var v = guardian.build(self,b) if boss else attach_model(b,resource,Color("#df7040"))
+	var height = 1.8
 	if not boss:
-		normalize_visual(v,1.8)
+		# Flat creatures should keep their proportions without filling an entire lane.
+		var bounds = model_bounds(v,v)
+		var span = maxf(bounds.size.x, bounds.size.z)
+		if span>.001 and bounds.size.y>.001:
+			var limit = float({"Faim-Plis":1.47,"Nacre Creuse":1.24,"Vorthex":1.39,"Éclat-Vide":1.54,"Contre-Pic":1.60}.get(enemy_name,1.65))
+			height = minf(1.8,limit*bounds.size.y/span)
+			var factor = height/bounds.size.y
+			v.scale = Vector3.ONE*factor
+			v.position.y -= bounds.position.y*factor
+		else:
+			normalize_visual(v,height)
 		var clips = find_anim(v)
 		if clips:
 			for alias in ["idle","run","attack_melee"]:
@@ -748,10 +759,10 @@ func make_mob(p: Vector3,boss = false,slot = 0):
 	if stats.elite: enemy_name += " Élite"
 	var meter = EnemyMeter.new(enemy_name,stats.level,boss,stats.elite)
 	b.add_child(meter)
-	meter.position.y = Guardian.HEIGHT[chapter]+.45 if boss else 2.0
+	meter.position.y = Guardian.HEIGHT[chapter]+.45 if boss else maxf(1.2,height+.2)
 	var warning = Label3D.new()
 	b.add_child(warning)
-	warning.position.y = Guardian.HEIGHT[chapter]+1.0 if boss else 2.54
+	warning.position.y = Guardian.HEIGHT[chapter]+1.0 if boss else meter.position.y+.49
 	warning.text = "!"
 	warning.font_size = 52
 	warning.pixel_size = 0.008
@@ -1254,9 +1265,7 @@ func refresh_combat_hud():
 		boss_meter.value = mobs[0].hp
 		hud.text = "BOSS %d/%d · Niveau %d" % [maxi(int(mobs[0].hp),0),mobs[0].max_hp,mobs[0].level]
 	elif not mobs.is_empty():
-		var foe=mobs.front()
-		for other in mobs:
-			if other.body.position.distance_squared_to(player.position)<foe.body.position.distance_squared_to(player.position): foe=other
+		var foe = EnemyMeter.layout_group(mobs,camera,player.global_position)
 		hud.text = "ENNEMIS %d  ·  Niveau %d" % [mobs.size(),foe.level]
 	else:
 		hud.text = "%02d  ·  %s" % [chapter+1, CHAPTERS[chapter][0].to_upper()]
