@@ -64,7 +64,7 @@ func enemy_heading(g,m,desired: Vector3,dt: float) -> Vector3:
 		var sign_turn = 1.0 if int(m.slot)%2==0 else -1.0
 		m.intent = desired
 		m.steer_state = m.state
-		m.course = steer(g,p,dir,sign_turn,.82) if m.get("quest",false) else dir
+		m.course = steer(g,p,dir,sign_turn,.82)
 	m.steer_time=timer
 	return m.course
 

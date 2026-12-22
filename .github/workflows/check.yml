@@ -155,3 +155,37 @@ jobs:
           timeout 1200 godot --headless --fixed-fps 60 --script tests/trails.gd 2>&1 | tee /tmp/trails.log
           test "$(grep -c TRAIL /tmp/trails.log)" -eq 30
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/trails.log
+  landscapes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare desktop renderer and models
+        run: |
+          set -eo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.3-stable
+          archive=Godot_v4.3-stable_linux.x86_64.zip
+          curl -fsSL --retry 3 "$base/$archive" -o "$archive"
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" | grep -F "$archive" | sha512sum -c -
+          unzip -q "$archive" -d /tmp
+          mv /tmp/Godot_v4.3-stable_linux.x86_64 /tmp/godot
+          rm "$archive"
+          node tools/unpack.cjs
+          sh tools/prepare.sh
+          /tmp/godot --headless --editor --path . --import
+      - name: Render settlements, ice and lava with OpenGL
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -eo pipefail
+          xvfb-run -a /tmp/godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 540x960 --fixed-fps 30 --script tests/landscapes.gd 2>&1 | tee /tmp/render.log
+          test "$(grep -c KAYRO_VIEW /tmp/render.log)" -eq 4
+          ! grep -Ei 'SCRIPT ERROR|SHADER ERROR|Parse Error|Shader compilation failed' /tmp/render.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: KAYRO-paysages
+          path: /tmp/kayro-*.png
+          retention-days: 7

@@ -594,6 +594,12 @@ func show_page(mode):
 		chart.destination=target
 		col.add_child(chart)
 		paragraph(col,guide,23,GOLD)
+		var local_life = g.valley.population.field_notes(g.player.position)
+		if not local_life.is_empty():
+			col.add_child(HSeparator.new())
+			paragraph(col,"AUTOUR DE TOI   ·   30 m",20,MINT)
+			paragraph(col,local_life,21)
+			paragraph(col,"Accroupis-toi pour approcher les animaux sans les effrayer.",20,GOLD)
 		for i in range(5):
 			var entry = story.quests[i]
 			col.add_child(HSeparator.new())

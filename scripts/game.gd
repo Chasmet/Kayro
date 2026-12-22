@@ -768,6 +768,8 @@ func build_player():
 			companion_floor_offset = companion.position.y - player.position.y
 			companion_anim = find_anim(companion)
 
+const Patrol = preload("res://scripts/patrol.gd")
+
 func make_mob(p: Vector3,boss = false,slot = 0):
 	var b = body_at(p,0.65 if boss else 0.32,2.8 if boss else 1.8)
 	b.collision_layer = 4
@@ -827,6 +829,7 @@ func make_mob(p: Vector3,boss = false,slot = 0):
 	mobs.append({"guardian":guardian,"body":b,"visual":v,"anim":find_anim(v),"hp":stats.max_hp,"max_hp":stats.max_hp,
 		"level":stats.level,"elite":stats.elite,"damage":stats.damage,"speed":stats.speed,"detect":stats.detect,"slot":stats.slot,
 		"name":enemy_name,"meter":meter,"alerted":false,"boss":boss,"cooldown":1.0+slot*.14,
+		"memory":0.0,"last_seen":p,"sense_timer":0.0,"was_near":false,"support":false,"focus":"","recovering":0.0,
 		"patrol_phase":float(slot)*1.8,"tactic":0.0,"evade_time":0.0,"evade_goal":p,"state":"patrouille",
 		"spawn":p,"bounds":Rect2(-half_width+margin,center_z-half_length+margin,2.0*(half_width-margin),2.0*(half_length-margin)),
 		"windup":0.0,"strike_direction":Vector3.FORWARD,"warning":warning})
@@ -1180,18 +1183,9 @@ func advance_mob(mob: Dictionary, delta: float):
 	var pressure = clampf((rpg.level-int(mob.level))*.0014,-.12,.15)
 	var skill = maxi(0,int(mob.level)+clampi(rpg.level-int(mob.level),-8,12))
 	if not mob.boss:
-		if quest:
-			b.floor_snap_length = .48
-			mob.sense_timer = float(mob.get("sense_timer",0.0))-delta
-			if not in_zone:
-				mob.alerted = false
-				mob.sense_timer = 0.0
-			elif mob.sense_timer<=0 or (distance<=4.0 and not mob.alerted):
-				mob.sense_timer = .17+.02*(int(mob.slot)%3)
-				mob.alerted = scout.visible_between(self,b.position,player.position)
-			if not mob.alerted: mob.evade_time = 0.0
-		else:
-			mob.alerted = distance<=mob.detect or (mob.alerted and distance<=mob.detect+4.0) or mob.hp<mob.max_hp
+		if quest: b.floor_snap_length = .48
+		Patrol.sense(self,mob,delta,distance,in_zone)
+		if not mob.alerted: mob.evade_time = 0.0
 		mob.tactic = maxf(0,float(mob.tactic)-delta)
 		mob.evade_time = maxf(0.0,float(mob.evade_time)-delta)
 	mob.meter.refresh(camera,int(mob.hp),int(mob.max_hp),distance<(22 if mob.boss else 12))
@@ -1214,6 +1208,9 @@ func advance_mob(mob: Dictionary, delta: float):
 	if can_bite: can_bite = scout.visible_between(self,b.position,scout.body.position)
 	if raid and ward_close: ward_close = scout.visible_between(self,b.position,ward)
 	mob.cooldown = maxf(0.0,float(mob.cooldown)-delta)
+	var ready_to_strike = mob.cooldown<=0.0 and mob.windup<=0.0 and (hero_close or can_bite or (raid and ward_close))
+	var focus = "site" if raid else ("Kayro" if hero_close else "Néox")
+	var cover = ready_to_strike and not mob.boss and Patrol.occupied(self,mob,focus)
 	if not b.is_on_floor():
 		b.velocity.y -= GRAVITY*delta
 	b.velocity.x = 0.0
@@ -1226,7 +1223,8 @@ func advance_mob(mob: Dictionary, delta: float):
 			var connected = distance <= reach and (distance < 0.1 or strike.dot(flat.normalized()) > 0.35)
 			if mob.boss: connected = mob.guardian.impact(self,mob,connected)
 			var ward_strike: bool = mob.get("ward_strike",false)
-			if (aligned_height if mob.boss else hero_close) and connected and invuln <= 0.0:
+			# The warning commits the fighter to one target, even on a missed dodge.
+			if (aligned_height if mob.boss else (hero_close and mob.focus=="Kayro")) and connected and invuln <= 0.0:
 				score.play(4,-3)
 				hp -= rpg.damage_taken(mob.damage)
 				invuln = 0.45
@@ -1234,11 +1232,14 @@ func advance_mob(mob: Dictionary, delta: float):
 				if ward_flat.length()<.1 or strike.dot(ward_flat.normalized())>.35:
 					mob.hits = int(mob.get("hits",0))+1
 					score.play(4,-5,-16)
-			elif can_bite and not ward_strike:
+			elif can_bite and mob.focus=="Néox":
 				if pet_flat.length()<.1 or strike.dot(pet_flat.normalized())>.35:
 					hurt_neox(int(mob.damage))
+			mob.state = "récupération"
+			mob.recovering = .23 if skill<100 else .15
 			mob.cooldown = (1.05 if mob.boss else maxf(.80,1.28-float(mob.level)*.00055))-pressure*.48
-	elif mob.cooldown <= 0.0 and b.is_on_floor() and (hero_close or can_bite or (raid and ward_close)):
+	elif ready_to_strike and b.is_on_floor() and not cover:
+		mob.focus = focus
 		mob.state = "attaque"
 		mob.windup = 0.72 if mob.boss else maxf(.34,.50-float(skill)*.00018-pressure*.25)
 		mob.ward_strike = raid
@@ -1247,19 +1248,26 @@ func advance_mob(mob: Dictionary, delta: float):
 		var strike: Vector3 = mob.strike_direction
 		mob.visual.rotation.y = atan2(strike.x,strike.z)
 		warning.visible = true
+		if not mob.boss:
+			warning.text = "!" if hero_close else ("SITE !" if raid else "NÉOX !")
+			warning.modulate = Color("ff8555" if hero_close else "ffd477")
+			warning.font_size = 52 if hero_close else 32
 		var enemy_anim: AnimationPlayer = mob.anim
 		if mob.boss:
 			mob.windup = mob.guardian.telegraph(self,mob)
 		elif enemy_anim != null and enemy_anim.has_animation("attack_melee"):
 			enemy_anim.stop()
 			enemy_anim.play("attack_melee",0.08)
-	elif b.is_on_floor() and mob.cooldown < 0.65 and ((quest and not mob.alerted) or (ward_flat.length() if raid else distance) > reach*.85 or mob.evade_time>0):
+	elif b.is_on_floor() and mob.cooldown < 0.65 and (cover or (not mob.boss and not mob.alerted) or (ward_flat.length() if raid else distance) > reach*.85 or mob.evade_time>0):
 		var bounds: Rect2 = mob.bounds
 		var target = player.position
 		if not mob.boss:
 			if raid:
 				mob.state = "assaut"
 				target = ward
+			elif not mob.alerted and mob.memory>0:
+				mob.state = "recherche"
+				target = mob.last_seen
 			elif quest and not mob.alerted:
 				mob.state = "retour"
 				target = mob.spawn
@@ -1279,6 +1287,9 @@ func advance_mob(mob: Dictionary, delta: float):
 			elif skill>=20 and mob.hp < mob.max_hp*.28 and distance<3.1 and mob.cooldown>.12:
 				mob.state = "repli"
 				target = b.position-flat.normalized()*2.2
+			elif cover or (mob.support and distance>2.25 and distance<5.5):
+				mob.state = "flanc"
+				target = Patrol.flank(self,mob,flat)
 			elif skill>=25 and (int(mob.slot)%3)==2 and distance>2.8 and distance<7.0 and player.velocity.length_squared()>4.0:
 				mob.state = "interception"
 				target += Vector3(player.velocity.x,0,player.velocity.z).limit_length(6.0)*.24
@@ -1306,7 +1317,8 @@ func advance_mob(mob: Dictionary, delta: float):
 			b.velocity.x = step.x/maxf(delta,0.001)
 			b.velocity.z = step.z/maxf(delta,0.001)
 			if step.length_squared()>.000001:
-				mob.visual.rotation.y = atan2(step.x,step.z)
+				var look = flat if mob.state in ["flanc","repli"] else step
+				mob.visual.rotation.y = atan2(look.x,look.z)
 				play_clip(mob.anim,"run")
 			else: play_clip(mob.anim,"idle")
 		else:
@@ -1326,6 +1338,8 @@ func refresh_combat_hud():
 	elif not mobs.is_empty():
 		var foe = EnemyMeter.layout_group(mobs,camera,player.global_position)
 		hud.text = "ENNEMIS %d  ·  Niveau %d" % [mobs.size(),foe.level]
+		if foe.state in ["flanc","repli","esquive","recherche","assaut","interception"]:
+			hud.text += "  ·  "+foe.state.capitalize()
 	else:
 		hud.text = "%02d  ·  %s" % [chapter+1, CHAPTERS[chapter][0].to_upper()]
 	if rpg_refresh<=0.0:

@@ -216,13 +216,20 @@ func build_side(s):
 	var forearm = segment(arm,Vector3.DOWN*.294)
 	limbs.append([thigh,shin,boot,arm,forearm,s])
 
-func pose(t:float,moving:bool):
+var gesture = 0.0
+var last_job = ""
+
+func pose(t:float,moving:bool,job="watch",travel=-1.,dt=.05):
 	if not is_instance_valid(pelvis): return
 	var time = t+phase
-	var stride = t*6.15+phase
+	var stride = (t*6.15 if travel<0. else travel)+phase
+	if job!=last_job: gesture=0.
+	last_job=job
+	gesture=move_toward(gesture,1.,dt*3.2)
 	var breathing = sin(time*2.35)
 	var sway = sin(stride)
 	var y = HIP-(.016+.019*sway*sway if moving else .002*breathing)
+	if job=="repair": y-=.24*gesture
 	pelvis.position = Vector3(.021*sway if moving else .007*sin(time),y,0)
 	torso.rotation = Vector3(.077 if moving else .01*breathing,.11*sway if moving else .04*sin(time*.8),-.028*sway if moving else -.012*sin(time))
 	if earth:
@@ -242,3 +249,26 @@ func pose(t:float,moving:bool):
 		limb[2].rotation.x = -knee-thigh+.11*lift
 		limb[3].rotation = Vector3(.46*sway*s if moving else .06*breathing,0,s*.105)
 		limb[4].rotation.x = -.35-.19*lift if moving else -.22-.04*breathing
+		# The hand gestures use the same articulated shoulders and elbows as walking.
+		match job:
+			"wave":
+				if s>0:
+					limb[3].rotation.z+=gesture*(2.18+.21*sin(time*8.))
+					limb[4].rotation.x-=gesture*(.55+.24*cos(time*8.))
+			"talk":
+				var beat=sin(time*4.+s)
+				limb[3].rotation.x-=gesture*(.42+.2*beat)
+				limb[4].rotation.x-=gesture*(.75+.3*beat)
+			"repair":
+				limb[3].rotation.x-=gesture*(.96+.19*s*sin(time*7.))
+				limb[4].rotation.x-=.48*gesture
+			"survey":
+				if s<0:
+					limb[3].rotation.x-=gesture*1.15
+					limb[4].rotation.x-=gesture*1.52
+			"flee":
+				limb[4].rotation.x-=.61*gesture
+	if job=="repair": torso.rotation.x+=gesture*.71
+	elif job=="flee": torso.rotation.x+=gesture*.21
+	elif job=="survey": torso.rotation.y+=gesture*.46*sin(time*1.35)
+	elif job=="talk" and earth: head.rotation.x+=.10*sin(time*4.4)

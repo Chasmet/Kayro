@@ -3,6 +3,8 @@ extends RefCounted
 # The combat approach, three clearings and guardian share one solid basin.
 # Nothing is suspended above an empty world. The foot of each ridge is at ground level.
 var floor_mesh: MeshInstance3D
+# Same centres as the three combat waves and the final guardian.
+const CLEARINGS = [-30.,-60.,-94.,-130.]
 
 
 func build(g,material):
@@ -15,6 +17,9 @@ func build(g,material):
 	for j in range(84):
 		var z = 6-j*3
 		var bend = sin(j*.4+g.chapter)*2.1
+		var distance_z = 1000.
+		for centre in CLEARINGS:
+			distance_z = minf(distance_z,absf(z-centre))
 		for i in range(columns):
 			var x = (i-31)*4
 			var n = noise.get_noise_2d(x,z)
@@ -26,7 +31,13 @@ func build(g,material):
 			var p = Vector3(x,maxf(0,slope),z)
 			st.set_uv(Vector2(x,z)*.25)
 			var track = 1.-smoothstep(1.4,6.6,absf(x-bend*.86+n*1.1))
-			st.set_color(Color(track*.65,relief*.25,1.0,1.0-relief*.15))
+			# Worn patches are baked into the existing mesh. No extra decals or collisions.
+			var radius = 10. if z < -111 else 7.
+			var radial = sqrt(x*x+distance_z*distance_z)+n*1.6
+			var wear = 1.-smoothstep(radius-3.,radius+1.,radial)
+			var scuff = 1.-smoothstep(.0,3.8,absf(radial-radius))
+			var path = maxf(track*.72,wear*(.76+.18*n))
+			st.set_color(Color(path,relief*.25,1.0,1.0-relief*.15-scuff*.27))
 			st.set_smooth_group(0)
 			st.add_vertex(p)
 			if i>0 and j>0:

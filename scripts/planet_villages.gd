@@ -39,6 +39,12 @@ func create(g,k):
 	foundation.uv1_scale = Vector3.ONE*.39
 	# Keep the tiny architectural details on simple materials to limit texture fetches.
 	var dark = g.mat(Color(FRAMES[c]))
+	if not v.eco:
+		dark.albedo_texture = v.wall.albedo_texture
+		dark.uv1_triplanar = true
+		dark.uv1_world_triplanar = true
+		dark.uv1_scale = Vector3(.65,.38,.65)
+		dark.albedo_color = dark.albedo_color.lightened(.19)
 	dark.metallic = .10 if garden else .43
 	dark.roughness = .53
 	var panes = g.mat(Color("213b4b"))
@@ -49,7 +55,8 @@ func create(g,k):
 	var roof = v.mineral("slate_floor" if garden else "blue_metal_plate")
 	roof.albedo_color = Color("b39382" if garden else "bdc1c3")
 	roof.uv1_scale = Vector3.ONE*.24
-	roof.normal_enabled = false
+	roof.normal_enabled = not v.eco
+	roof.normal_scale = .57
 	var glazing = g.mat(Color("8eb9bf"))
 	glazing.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glazing.albedo_color = Color(.48,.71,.75,.19)

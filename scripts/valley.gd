@@ -18,6 +18,8 @@ var movers = []
 var plane
 var herb
 var population
+var roadside
+var flock
 var stops=[]
 var leviathan
 var eco = false
@@ -80,6 +82,8 @@ func init(g):
 	g.realm.surface.set_shader_parameter("detailed",true)
 	ground.set_shader_parameter("snow",.62 if c==5 else 0.0)
 	stone = mineral(mats[2])
+	ground.set_shader_parameter("cliff",stone.albedo_texture)
+	ground.set_shader_parameter("lightweight",eco)
 	wall = mineral(mats[3])
 	var env = g.world.find_children("*","WorldEnvironment",false,false)[0].environment
 	var sky = ShaderMaterial.new()
@@ -109,6 +113,8 @@ func init(g):
 	preload("res://scripts/atmosphere.gd").new().apply(g,env,sky)
 	build_land(g)
 	decorate(g)
+	roadside = preload("res://scripts/trail_detail.gd").new()
+	roadside.build(self)
 	for i in range(3):
 		var x = (1 if (i+c)%2 else -1)*(69+i*3)
 		var z = length*(.26+.23*i)
@@ -341,7 +347,9 @@ func decorate(g):
 	var slag = outcrop(47)
 	var trunk = CylinderMesh.new()
 	trunk.radial_segments = 7
-	trunk.material = g.mat(Color("49362a"))
+	trunk.material = mineral("forest_ground_04") if c==1 else g.mat(Color("49362a"))
+	trunk.material.albedo_color = Color("78523a")
+	trunk.material.uv1_scale = Vector3(.82,.18,.82)
 	trunk.top_radius = .14
 	trunk.bottom_radius = .39
 	var leaves = cluster(g,true)
@@ -431,6 +439,9 @@ func outcrop(seed_value):
 func populate(g):
 	population = preload("res://scripts/colonists.gd").new()
 	population.setup(g,self)
+	if c in [1,3,4]:
+		flock = preload("res://scripts/sky_flock.gd").new()
+		flock.create(g,self)
 	if c==4:
 		leviathan = Node3D.new()
 		root.add_child(leviathan)
@@ -453,6 +464,7 @@ func populate(g):
 
 func tick(g,dt):
 	var pos = g.player.position
+	if flock: flock.update(g,self,dt)
 	if pos.z < -17:
 		population.hide_all()
 		root.visible = true

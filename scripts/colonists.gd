@@ -11,6 +11,10 @@ var actors=[]
 var people=[]
 var wild=[]
 var timer=0.
+# Each wanderer owns a different rhythm. Only nearby actors make frequent decisions.
+const HUMAN_JOBS = ["survey","repair","watch","survey","rest","repair"]
+const ANIMAL_JOBS = ["eat","look","eat","shake","sleep","tail_wag"]
+const SHY = {"Chevreuil":4.8,"Lapin":4.1,"ecureuil":3.9,"Renard":3.3,"Herisson":1.8,"Ourson":2.5,"Lynx":2.4,"triceraptor":2.1}
 var previous=Vector3(0,0,-9999)
 
 func setup(g,v):
@@ -62,6 +66,7 @@ func setup(g,v):
 			mesh.lod_bias=.38 if v.eco else .72
 			if SIZES[key]<1.0: mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var a=spawn(actor,i,false)
+		a.radius=clampf(.42*SIZES[key],.22,.92)
 		a.anim=g.find_anim(skin)
 		a.key=key
 		a.base_y=skin.position.y
@@ -83,6 +88,18 @@ func setup(g,v):
 
 func spawn(body,i,human):
 	var a={"node":body,"id":i,"human":human,"anim":null,"artist":null,"home":Vector3.ZERO,"anchor":-1,"phase":i*2.8,"clock":0.0}
+	a.radius=.38
+	a.rng=RandomNumberGenerator.new()
+	a.activity="watch"
+	a.stay=0.
+	a.decision=0.
+	a.step=0
+	a.target=Vector3.ZERO
+	a.turn=Vector3.ZERO
+	a.cooldown=0.
+	a.partner=-1
+	a.avoid=1 if i%2 else -1
+	a.stride=0.
 	body.hide()
 	actors.append(a)
 	return a
@@ -102,7 +119,7 @@ func allocate(points,human,pos):
 	var pool=[]
 	for a in actors:
 		if a.human!=human: continue
-		if a.node.visible and choices.has(a.anchor) and choices.find(a.anchor)<10:
+		if a.node.visible and choices.has(a.anchor) and choices.find(a.anchor)<(8 if human else 5):
 			choices.erase(a.anchor)
 		else:
 			if a.anim: a.anim.active=false
@@ -112,10 +129,140 @@ func allocate(points,human,pos):
 		var a=pool[i]
 		a.anchor=choices[i]
 		a.home=points[choices[i]]
+		a.rng.seed=12371+91*a.anchor+7*a.id
 		a.node.position=a.home
+		a.target=a.home
+		a.step=a.anchor%6
+		a.activity="watch" if human else "look"
+		a.stay=.15+.32*(a.id%4)
+		a.decision=0.
+		a.cooldown=0.
+		a.partner=-1
+		a.turn=Vector3.ZERO
 		a.node.rotation.y=a.phase
 		a.node.show()
 		if a.anim: a.anim.active=true
+
+func activity(a,mode,duration,destination):
+	a.activity=mode
+	a.stay=duration
+	a.target=destination
+	a.turn=Vector3.ZERO
+	a.partner=-1
+
+func chat(a,b):
+	var duration=a.rng.randf_range(3.2,5.7)
+	for person in [a,b]:
+		var neighbor=b if person==a else a
+		activity(person,"talk",duration,person.node.position)
+		person.partner=neighbor.id
+		person.turn=neighbor.node.position-person.node.position
+		person.cooldown=duration+5.
+
+func think(a,g,pos,distance):
+	var p=a.node.position
+	var source=pos
+	var noise=g.car_mode!="" or g.attack_timer>0
+	var radius=SHY.get(a.get("key",""),3.) if not a.human else 1.12
+	if noise: radius+=4.2
+	elif not a.human:
+		if g.sprinting: radius+=1.9
+		elif g.crouching: radius*=.54
+	var danger=distance<radius
+	var closest=64.
+	for m in g.mobs:
+		if not is_instance_valid(m.body) or m.hp<=0: continue
+		var d=p.distance_squared_to(m.body.position)
+		if d<closest:
+			closest=d
+			source=m.body.position
+			danger=true
+			noise=true
+	if danger:
+		var away=p-source
+		away.y=0
+		if away.length_squared()<.01: away=Vector3.RIGHT*a.avoid
+		var run=not a.human or noise
+		activity(a,"flee" if run else "yield",1.3 if run else .6,p+away.normalized()*(5. if run else 1.2))
+		return
+	if a.activity=="flee" and a.stay>0: return
+	if a.human and distance<3.45 and a.cooldown<=0:
+		activity(a,"wave",2.4,p)
+		a.turn=pos-p
+		a.cooldown=11.
+		return
+	if a.activity=="talk":
+		var friend=actors[a.partner]
+		if not friend.node.visible or friend.activity!="talk" or friend.partner!=a.id:
+			a.stay=0.
+	if a.stay>0: return
+	if p.distance_squared_to(a.home)>19.:
+		activity(a,"return",7.,a.home)
+		return
+	if a.activity in ["walk","return","yield","flee"]:
+		if a.human and a.cooldown<=0:
+			for b in actors:
+				if b.human and b!=a and b.node.visible and b.cooldown<=0 and b.activity in ["walk","watch","rest","survey"]:
+					var space=p.distance_squared_to(b.node.position)
+					if space>1. and space<8.4:
+						chat(a,b)
+						return
+		var job=HUMAN_JOBS[a.step%6] if a.human else ANIMAL_JOBS[a.step%6]
+		if a.activity=="flee": job="watch" if a.human else "look"
+		a.step+=1
+		activity(a,job,a.rng.randf_range(2.4,5.4) if job!="sleep" else 7.,p)
+		return
+	var angle=a.rng.randf_range(-PI,PI)
+	var dest=a.home+Vector3(sin(angle),0,cos(angle))*a.rng.randf_range(1.7,4.1)
+	# Friends come within speaking distance, then turn towards each other.
+	if a.human and a.cooldown<=0:
+		for b in actors:
+			if not b.human or b==a or not b.node.visible or b.cooldown>0: continue
+			if b.node.position.distance_squared_to(a.home)<24. and b.activity in ["watch","survey","rest"]:
+				dest=b.node.position+(p-b.node.position).normalized()*1.7
+				break
+	activity(a,"walk",a.rng.randf_range(3.,6.),dest)
+
+func advance(a,g,v,dt):
+	var p=a.node.position
+	var goal=a.target-p
+	goal.y=0.
+	if goal.length_squared()<.045:
+		if a.activity in ["walk","return","yield"]: a.stay=0.
+		return Vector3.ZERO
+	var speed=1.08 if a.human else .65+a.radius
+	if a.activity=="flee": speed=3.1 if a.human else 3.45+a.radius
+	elif a.activity=="yield": speed=1.9
+	var stride=goal.limit_length(speed*dt)
+	var limit=9.6 if a.activity in ["flee","return"] else 5.5
+	for angle in [0.,1.02*a.avoid,-1.02*a.avoid]:
+		var step=stride.rotated(Vector3.UP,angle)
+		var dest=p+step
+		if dest.distance_squared_to(a.home)>limit*limit: continue
+		var blocked=false
+		for hub in v.sites:
+			if dest.distance_squared_to(hub)<2.9 and dest.distance_squared_to(hub)<p.distance_squared_to(hub):
+				blocked=true
+				break
+		if blocked: continue
+		for b in actors:
+			if b==a or not b.node.visible: continue
+			var gap=b.radius+a.radius+.1
+			var delta=dest.distance_squared_to(b.node.position)
+			if delta<gap*gap and delta<p.distance_squared_to(b.node.position):
+				blocked=true
+				break
+		if blocked: continue
+		dest.y=v.height(dest.x,dest.z)
+		if dest.y<-.3 or absf(dest.y-p.y)>.15+step.length()*.68: continue
+		# One short chest-height probe against actual village and trail geometry.
+		var eye=p+Vector3.UP*maxf(.32,a.radius*1.65)
+		var query=PhysicsRayQueryParameters3D.create(eye,eye+step+step.normalized()*a.radius,1)
+		if not g.world.get_world_3d().direct_space_state.intersect_ray(query).is_empty(): continue
+		a.node.position=dest
+		return step
+	a.stay=0.
+	return Vector3.ZERO
 
 func update(g,v,dt):
 	var pos=g.player.position
@@ -129,38 +276,52 @@ func update(g,v,dt):
 		var body=a.node
 		if not body.visible: continue
 		var distance=body.position.distance_to(pos)
-		if distance>50 and a.anim: a.anim.active=false
+		if distance>(35. if v.eco else 50.):
+			if a.anim: a.anim.active=false
+			if not a.human: continue
 		a.clock+=dt
-		if a.clock<(.17 if distance>33 else .055): continue
+		if a.clock<(.17 if distance>33 else (.075 if v.eco else .048)): continue
 		var elapsed=minf(a.clock,.2)
 		a.clock=0.
+		a.decision-=elapsed
+		a.stay-=elapsed
+		a.cooldown-=elapsed
+		if a.decision<=0:
+			a.decision=.15+.021*(a.id%4) if distance<15 else .46
+			think(a,g,pos,distance)
+		var step=advance(a,g,v,elapsed)
+		var moving=step.length_squared()>.00001
+		var look=step if moving else a.turn
+		if a.activity=="wave": look=pos-body.position
+		if look.length_squared()>.01:
+			body.rotation.y=lerp_angle(body.rotation.y,atan2(look.x,look.z),minf(1,8*elapsed))
 		var t=g.elapsed+a.phase
-		var axis=body.position-pos
-		axis.y=0
-		var flee=not a.human and distance<3.1
-		var rest=sin(t*.72)>.39
-		var greet=a.human and distance<3.2
-		var target=a.home+Vector3(1.5*sin(t*.58),0,2.4*cos(t*.46))
-		if flee: target=body.position+axis.normalized()*1.8
-		elif rest or greet: target=body.position
-		var delta=target-body.position
-		delta.y=0
-		var moving=delta.length()>.12
-		if moving:
-			var step=delta.limit_length(elapsed*(3.25 if flee else 1.08))
-			var test=body.position+step
-			var y=v.height(test.x,test.z)
-			if test.distance_to(a.home)<5.4 and y>-.3 and absf(y-body.position.y)<.8:
-				body.position=Vector3(test.x,y,test.z)
-				body.rotation.y=lerp_angle(body.rotation.y,atan2(step.x,step.z),minf(1,6*elapsed))
-			else: moving=false
-		elif greet and axis.length()>.2:
-			body.rotation.y=lerp_angle(body.rotation.y,atan2(-axis.x,-axis.z),minf(1,6*elapsed))
 		if a.human:
-			if a.artist: a.artist.pose(t,moving)
-		elif distance<=50:
-			if a.anim:
-				a.anim.active=true
-				g.play_first_clip(a.anim,["run","walk"] if flee else (["walk","trot","idle"] if moving else ["eat","look","idle"]))
-			elif a.key=="ecureuil":
-				body.get_child(0).position.y=a.base_y+(.12*absf(sin(t*11)) if moving else 0)
+			a.stride+=step.length()*(4.15 if a.activity=="flee" else 5.55)
+			if a.artist: a.artist.pose(t,moving,a.activity,a.stride,elapsed)
+		elif a.anim:
+			a.anim.active=true
+			var clip="run" if a.activity=="flee" else "walk"
+			if not moving: clip=a.activity if a.activity in ANIMAL_JOBS else "look"
+			if a.anim.current_animation!=clip or not a.anim.is_playing():
+				g.play_first_clip(a.anim,[clip,"idle"])
+		elif a.key=="ecureuil":
+			var skin=body.get_child(0)
+			skin.position.y=a.base_y+(.12*absf(sin(t*11)) if moving else 0.)
+			skin.rotation.x=.16*sin(t*3.) if a.activity=="eat" else 0.
+
+# A snapshot for the journal. Nothing here changes the behaviour timers.
+func field_notes(pos):
+	var verbs = {"watch":"monte la garde","walk":"se déplace","eat":"se nourrit","sleep":"dort","flee":"s’enfuit","look":"observe","shake":"se secoue","tail_wag":"remue la queue","talk":"discute","wave":"te salue","repair":"travaille","survey":"inspecte les environs","rest":"se repose","return":"rentre","yield":"s’écarte"}
+	var names = {"Herisson":"Hérisson","ecureuil":"Écureuil","triceraptor":"Tricéraptor"}
+	var seen=[]
+	for a in actors:
+		if not a.node.visible: continue
+		var distance=pos.distance_to(a.node.position)
+		if distance>30: continue
+		var label="Habitant" if a.human else names.get(a.key,a.key)
+		seen.append([distance,"%s  ·  %s  ·  %d m" % [label,verbs.get(a.activity,"observe"),roundi(distance)]])
+	seen.sort_custom(func(a,b):return a[0]<b[0])
+	var lines=PackedStringArray()
+	for i in range(mini(6,seen.size())): lines.append(seen[i][1])
+	return "\n".join(lines)
