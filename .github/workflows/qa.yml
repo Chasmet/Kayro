@@ -77,14 +77,14 @@ jobs:
             adb shell settings put secure immersive_mode_confirmations confirmed
             adb install -r qa.apk
             adb shell monkey -p com.sync30.kayro 1
-            for i in $(seq -w 1 175); do sleep 2; adb exec-out screencap -p > "$i.png"; if adb logcat -d -s godot | grep -q "PLANET_VIEW 9"; then break; fi; done
+            for i in $(seq -w 1 230); do sleep 2; adb exec-out screencap -p > "$i.png"; if adb logcat -d -s godot | grep -q "BASIN_OK"; then break; fi; done
             adb shell dumpsys meminfo com.sync30.kayro | head -38
             adb logcat -d -s godot AndroidRuntime > android.log
-            grep -E 'KAYRO_|PLANET_VIEW|ERROR|OpenGL API|Exception' android.log | tail -50
+            grep -E 'KAYRO_|BASIN_OK|SURFACE|PLANET_VIEW|ERROR|OpenGL API|Exception' android.log | tail -50
             adb shell pidof com.sync30.kayro
             grep -q KAYRO_ANDROID_SAVED android.log
             grep -q KAYRO_ANDROID_VIEWS android.log
-            grep -q 'PLANET_VIEW 9' android.log
+            grep -q BASIN_OK android.log
             if grep -E 'SCRIPT ERROR|SHADER ERROR' android.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()

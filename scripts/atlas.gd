@@ -2,20 +2,20 @@ extends RefCounted
 
 # Each row contains the ground, walking surface, cliff and settlement materials.
 const MATERIALS = [
-	["red_mud_stones","rusty_metal_02","red_mud_stones","rusty_metal_02"],
+	["red_mud_stones","red_sand","red_mud_stones","rusty_metal_02"],
 	["forest_ground_04","grassy_cobblestone","rock_wall_02","mossy_brick"],
-	["red_sand","sandstone_blocks_05","red_sand","sandstone_blocks_05"],
-	["blue_metal_plate","asphalt_02","blue_metal_plate","blue_metal_plate"],
+	["rocks_ground_01","moon_02","dark_rock","sandstone_blocks_05"],
+	["volcanic_rock_tiles","dark_rock","rock_wall_02","blue_metal_plate"],
 	["coast_sand_03","coral_gravel","coral_gravel","coast_sand_rocks_02"],
-	["snow_02","snow_floor","snow_02","snow_floor"],
-	["dark_rock","volcanic_rock_tiles","dark_rock","volcanic_rock_tiles"],
-	["moon_02","moon_track_02","moon_02","marble_01"],
-	["castle_brick_01","slate_floor","rock_wall_02","castle_brick_01"],
-	["marble_01","marble_tiles","marble_01","marble_tiles"]
+	["snow_02","snow_floor","snow_02","blue_metal_plate"],
+	["dark_rock","rocky_terrain_02","dark_rock","volcanic_rock_tiles"],
+	["moon_02","moon_track_02","moon_02","blue_metal_plate"],
+	["rocky_terrain_02","snow_floor","rock_wall_02","slate_floor"],
+	["snow_floor","snow_02","snow_floor","castle_brick_01"]
 ]
-const TITLES = ["Le chantier des épaves","Les cimes suspendues","Les dunes des deux soleils","La cité verticale","Les récifs de nacre","Les fjords bleus","Le cratère des forges","Les îles en apesanteur","La citadelle de fer","Le palais du vide"]
-const LENGTH = [650,790,760,710,840,780,730,860,810,940]
-const WIDTH = [76,72,88,68,82,84,78,74,72,90]
+const TITLES = ["Les falaises de Valles Marineris","La vallée alpine","Le bassin Caloris","Les hauts plateaux d’Ishtar","Sur les rives de Kraken Mare","La banquise de Conamara","Les coulées de Pélé","La mer de la Tranquillité","Les sillons de Ganymède","La plaine de Spoutnik"]
+const LENGTH = [1450,1840,1580,1620,1760,1690,1540,1700,1880,2080]
+const WIDTH = [134,150,128,132,142,132,120,146,136,150]
 # Positions longitudinales des cinq quartiers et des traversées.
 const HUBS = [
 	[.944,.78,.53,.27,.078],[.957,.81,.56,.37,.11],
@@ -48,7 +48,7 @@ static func path(c,z,length,side):
 	var b = RADII[c]
 	var x = lerpf(a[i]+side*b[i],a[i+1]+side*b[i+1],t)
 	if c in [1,2,4,7]: x+=sin(z*.072+c)*2.1*sin(u*PI/8)
-	return x
+	return x*1.72
 
 static func bed(c,z,length):
 	var t = z/length
@@ -66,14 +66,14 @@ static func bed(c,z,length):
 
 # Short names are shared by the compass, map and journal on portrait displays.
 const PLACES = [
-	["Le Chantier","Antennes","La Soute","Épaves","Le Radar"],
-	["Canopée","Séquoias","Racines","Ponts brisés","L’Arbre-mère"],
-	["Médina","Cactus","Le Puits","Obélisques","Solstice"],
-	["Bloc Zéro","Relais","Le Métro","Vieux quai","La Flèche"],
-	["Le Port","Palmeraie","Grotte bleue","Récifs","Le Phare"],
-	["Le Refuge","Sapinière","Crevasse","Balises","Le Dôme"],
-	["Les Forges","Évents","La Mine","Scories","Le Four"],
-	["L’Escale","Îlots","Géode","Satellites","L’Orbite"],
-	["Remparts","Capteurs","Casemates","Bastion","Donjon"],
-	["L’Agora","Prismes","La Voûte","Vestiges","Le Trône"]
+	["Ares","Antennes","Ravin","Épaves","Le Radar"],
+	["Hameau","Mélèzes","Cascade","Vieux pont","Le Col"],
+	["Caloris","Sondes","L’Abri","Carrière","Belvédère"],
+	["Ishtar","Capteurs","Le Tube","Fourneaux","Le Sommet"],
+	["Le Port","Serres","La Baie","Les Docks","Le Phare"],
+	["Le Refuge","Balises","Crevasse","Forage","Le Dôme"],
+	["Les Forges","Évents","La Mine","Scories","La Caldeira"],
+	["La Base","Réflecteurs","Lave figée","Module","Le Cratère"],
+	["Station","Sillons","Galeries","Bastion","Relais"],
+	["Camp Nord","Les Blocs","La Voûte","Vestiges","Le Glacier"]
 ]

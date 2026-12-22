@@ -5,45 +5,31 @@ extends RefCounted
 var library = {}
 var valley
 var random = RandomNumberGenerator.new()
-var palette
 var shade
 
 func build(g,v):
 	valley = v
 	random.seed = 48529 + v.c*421
-	palette = g.CHAPTERS[v.c][2].lerp(Color("f5cd91"),.32)
-	shade = Color(["365a3e","284c39","7b733c","26524a","255951","34494f","663d2b","3b5653","5a5738","354459"][v.c])
-	var metal = g.mat(Color("343b42").lerp(palette,.10))
-	metal.metallic = .62
-	metal.roughness = .48
-	var roof = v.stone.duplicate()
-	roof.albedo_color = Color("7a6152").lerp(palette,.26)
-	var lintel = v.wall.duplicate()
-	lintel.albedo_color = Color("a99d85")
-	var materials = {"brick":v.wall,"band":lintel,"roof":roof,"trim":metal,"panel":g.mat(Color("1d222b")),"amber":g.mat(Color("ffc271"),true),"aura":g.mat(palette,true),"wood":g.mat(Color("503c27"))}
-	for name in materials:
-		var box = BoxMesh.new()
-		box.material = materials[name]
-		library[name] = box
-	var boulder = SphereMesh.new()
-	boulder.radial_segments = 10
-	boulder.rings = 5
-	boulder.material = v.stone
-	library["crag"] = boulder
+	shade = Color("2a5737")
+	for key in ["brick","band"]:
+		var shape = BoxMesh.new()
+		shape.material = v.wall
+		library[key] = shape
+	library["crag"] = preload("res://scripts/landmarks.gd").stone_mesh(v.stone,v.eco)
 	var shard = CylinderMesh.new()
-	shard.top_radius = .015
-	shard.radial_segments = 5
+	shard.top_radius = .039
+	shard.radial_segments = 6
 	shard.rings = 1
-	shard.material = materials["aura"]
+	shard.material = v.stone
 	library["spire"] = shard
 	var trunk = CylinderMesh.new()
 	trunk.top_radius = .11
 	trunk.bottom_radius = .39
 	trunk.radial_segments = 7
 	trunk.rings = 1
-	trunk.material = materials["wood"]
+	trunk.material = g.mat(Color("523725"))
 	library["trunk"] = trunk
-	if v.c==5: library["fir"] = evergreen(g)
+	library["fir"] = evergreen(g)
 	preload("res://scripts/planet_villages.gd").new().create(g,self)
 	cave(v.site(2))
 	ruin(v.site(3))
@@ -65,10 +51,14 @@ func chunk(key,p,size,rot=Vector3.ZERO):
 	valley.batch("outpost_"+key,library[key],p,size,rot)
 
 func solid(p,size,rot=Vector3.ZERO):
+	var shape = BoxShape3D.new()
+	shape.size = size
+	collider(p,shape,rot)
+
+func collider(p,geometry,rot=Vector3.ZERO):
 	var body = StaticBody3D.new()
 	var shape = CollisionShape3D.new()
-	shape.shape = BoxShape3D.new()
-	shape.shape.size = size
+	shape.shape = geometry
 	body.add_child(shape)
 	body.position = p
 	body.rotation = rot
@@ -93,7 +83,7 @@ func evergreen(g):
 			var left = fork-lateral*r*.31
 			var right = fork+lateral*r*.31
 			var tint = shade.lightened(.14*u+random.randf_range(.0,.08))
-			if valley.c==5: tint = tint.lerp(Color("e0edf3"),.17+u*.44)
+
 			for vert in [h,left,center,left,tip,center,center,tip,right,center,right,h]:
 				st.set_normal((Vector3.UP+axis*.82+lateral*(.48 if vert==left else -.48)).normalized())
 				st.set_color(tint.darkened(.44) if vert==h else tint)
@@ -125,14 +115,18 @@ func cave(p):
 	for i in range(13):
 		var tip = p+Vector3(s*random.randf_range(-7,7),5.58,random.randf_range(-5,5))
 		chunk("spire",tip,Vector3(.35,.68,.38),Vector3(PI,0,.24))
-	chunk("aura",p+Vector3(s*6.82,2,0),Vector3(.18,.22,6))
+	# Deep fissures and a low mining bench rest against the rock face.
+	for j in range(4):
+		var base = p+Vector3(s*6.5,.32,j*1.05-1.6)
+		chunk("brick",base,Vector3(1.46,.74,.98))
+		solid(base,Vector3(1.46,.74,.98))
 
 func ruin(p):
 	var s = signf(p.x)
 	for i in range(13):
 		var a = -2.44+i*.407
 		var pos = p+Vector3(s*9.5*cos(a),0,9.5*sin(a))
-		var h = random.randf_range(2.1,7.8)
+		var h = random.randf_range(1.2,4.2)
 		chunk("brick",pos+Vector3.UP*(h*.5-.21),Vector3(1.54,h+.42,1.54),Vector3(0,a,.038))
 		solid(pos+Vector3.UP*h*.5,Vector3(1.38,h,1.38))
 		for y in [.22,h]:

@@ -9,18 +9,18 @@ func run_test():
 	p.profile_path = "user://rpg_unit.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.profile_path))
 	p.load_profile(0)
-	assert(p.level==0 and p.max_hp()==100 and p.xp==0)
-	assert(p.enemy_stats(0,1,0,false).level==0)
+	assert(p.level==1 and p.max_hp()==100 and p.xp==0)
+	assert(p.enemy_stats(0,1,0,false).level==1)
 	for c in range(10):
 		var b = p.enemy_stats(c,4,0,true)
-		assert(b.level==(c+1)*10)
+		assert(b.level==(c+1)*100)
 		assert(b.max_hp==180+c*30)
 		for w in range(1,4):
 			for i in range(8):
 				var mob = p.enemy_stats(c,w,i,false)
-				assert(mob.level>=c*10 and mob.level<b.level)
+				assert(mob.level>c*100 and mob.level<b.level)
 	p.award_kill(0,false,false)
-	assert(p.level==1 and p.kills==1 and p.max_hp()>100 and p.xp>0)
+	assert(p.level==2 and p.kills==1 and p.max_hp()>100 and p.xp>0)
 	var level = p.level
 	p.award_kill(10,true,true)
 	assert(p.level>=level+1 and p.cores==1 and p.last_save_ok)
@@ -33,7 +33,11 @@ func run_test():
 	var legacy = RPG.new()
 	legacy.profile_path = "user://rpg_legacy_nonexistent.cfg"
 	legacy.load_profile(4)
-	assert(legacy.level==40)
+	assert(legacy.level==401)
+	p.level=999
+	p.award_kill(1000,true,true)
+	p.grant_xp(300)
+	assert(p.level==1000 and p.xp==0)
 	print("KAYRO_RPG_MODEL_OK")
 	var g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
@@ -46,7 +50,7 @@ func run_test():
 	await physics_frame
 	g.player.position = Vector3(0,.1,-30)
 	g.update_encounters(.01)
-	assert(g.wave==1 and g.mobs.size()==4 and g.mobs[0].level==0)
+	assert(g.wave==1 and g.mobs.size()==4 and g.mobs[0].level==1)
 	assert(g.rpg_bars.size()==4 and g.rpg_bars.vie.value==100)
 	await process_frame
 	assert(g.rpg_bars.vie.get_global_rect().size.x>100)
@@ -54,13 +58,13 @@ func run_test():
 	assert(g.rpg_bars.neox.get_global_rect().end.x<=g.get_viewport().get_visible_rect().size.x)
 	assert(not g.controls.handle_press(93,g.view_button.get_global_rect().get_center()))
 	var m = g.mobs[0]
-	assert(m.meter.title.text.contains("NIV 0"))
+	assert(m.meter.title.text.contains("Niveau 1"))
 	m.hp=0
 	g.update_encounters(.01)
-	assert(g.mobs.size()==3 and g.rpg.level==1 and g.hp==102)
-	assert(g.rpg_bars.vie.max_value==102 and g.rpg_labels.vie.text.contains("NIV 1"))
+	assert(g.mobs.size()==3 and g.rpg.level==2 and g.hp==102)
+	assert(g.rpg_bars.vie.max_value==102 and g.level_badge.text=="NIVEAU 2")
 	g.update_encounters(.01)
-	assert(g.rpg.level==1)
+	assert(g.rpg.level==2)
 	g.hurt_neox(999)
 	assert(g.neox_life==0 and g.neox_recovery>0)
 	g.tick_rpg(8.1)
@@ -90,8 +94,8 @@ func run_test():
 	g.wave=3
 	g.player.position=Vector3(0,0,-128)
 	g.update_encounters(.01)
-	assert(g.mobs[0].level==100 and g.mobs[0].max_hp==450)
-	assert(g.boss_meter.max_value==450 and g.hud.text.contains("NIV 100"))
+	assert(g.mobs[0].level==1000 and g.mobs[0].max_hp==450)
+	assert(g.boss_meter.max_value==450 and g.hud.text.contains("Niveau 1000"))
 	var before=g.rpg.level
 	g.mobs[0].hp=0
 	g.update_encounters(.01)

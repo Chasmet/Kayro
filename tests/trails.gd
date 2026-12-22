@@ -31,7 +31,7 @@ func run_test():
 			var v = g.valley
 			g.player.position = v.point(0,v.length-9)+Vector3.UP*.3
 			g.player.velocity=Vector3.ZERO
-			for i in range(8600):
+			for i in range(20000):
 				var p = g.player.position
 				if p.z<5: break
 				var dx = (v.path_x(p.z-1.6,side) if side else 0.0)-p.x

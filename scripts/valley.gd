@@ -16,6 +16,9 @@ var batches = {}
 var shapes = {}
 var movers = []
 var plane
+var herb
+var population
+var stops=[]
 var leviathan
 var eco = false
 var wind_timer = 0.0
@@ -25,7 +28,7 @@ var bounds_x = 56
 var span = 0.0
 var flooded = false
 var ocean = false
-const CLIMATES = ["89965a","678848","d4b37b","6d866f","72a897","96adaf","a77a57","778583","686a63","8d749f"]
+const CLIMATES = ["da6336","719643","958f87","e39a42","b78954","a7d6ef","dfaa1d","939195","848397","dcc6b1"]
 const ZONES = ["Vallon des épaves","Bois des lucioles","Col des stèles","Corniche orbitale","Rives du sanctuaire","Passe du givre","Caldeira rouge","Crêtes suspendues","Avant-poste","Vallée des échos"]
 
 func texture(id,kind):
@@ -39,7 +42,7 @@ func mineral(id):
 	mat.roughness_texture = texture(id,"rough")
 	mat.uv1_triplanar = true
 	mat.uv1_world_triplanar = true
-	mat.uv1_scale = Vector3.ONE*.28
+	mat.uv1_scale = Vector3.ONE*.31
 	return mat
 
 func init(g):
@@ -47,8 +50,8 @@ func init(g):
 	length = Atlas.LENGTH[c]
 	bounds_x = Atlas.WIDTH[c]
 	span = length*Atlas.HUBS[c][2]
-	flooded = c in [1,4,5,6,7,9]
-	ocean = c in [4,6,7,9]
+	flooded = c in [1,4,5,6]
+	ocean = c in [4,6]
 	g.pitch = -.035
 	eco = g.economy
 	rng.seed = 7381+c*345
@@ -58,8 +61,9 @@ func init(g):
 	var side = 1 if c%2==0 else -1
 	for id in range(5):
 		var z = Atlas.HUBS[c][id]*length
-		var x = [0,side*33,-side*35,side*34,0][id]
+		var x = [0,side*54,-side*60,side*56,0][id]
 		sites.append(Vector3(x,bed(z),z))
+	for n in range(4): stops.append(.5*(sites[n].z+sites[n+1].z))
 	root = Node3D.new()
 	g.world.add_child(root)
 	var mats = Atlas.MATERIALS[c]
@@ -101,12 +105,12 @@ func init(g):
 	suns[1].light_energy = .18
 	g.get_viewport().scaling_3d_scale = .65 if eco else .89
 	env.fog_light_color = Color("c2d5dd").lerp(g.CHAPTERS[c][2],.16)
-	g.camera.far = 370
+	g.camera.far = 540
 	preload("res://scripts/atmosphere.gd").new().apply(g,env,sky)
 	build_land(g)
 	decorate(g)
 	for i in range(3):
-		var x = (1 if (i+c)%2 else -1)*(32+i*3)
+		var x = (1 if (i+c)%2 else -1)*(69+i*3)
 		var z = length*(.26+.23*i)
 		var location = point(x,z)
 		var hoop = g.realm.ring(g,location+Vector3.UP*1.35,1.05,g.CHAPTERS[c][2])
@@ -115,9 +119,10 @@ func init(g):
 		g.mesh(hoop,gem,Vector3.ZERO,g.mat(Color("ffd992"),true))
 		caches.append(hoop)
 	preload("res://scripts/districts.gd").new().build(g,self)
+	g.landscape.dress(self)
 	flush()
-	g.checkpoint = point(0,length-9)+Vector3.UP*.4
-	g.car_spawn = point(3.2,length-11)+Vector3.UP*.15
+	g.checkpoint = point(0,sites[0].z+17)+Vector3.UP*.4
+	g.car_spawn = point(3.2,sites[0].z+15)+Vector3.UP*.15
 	g.car_spawn.y = maxf(g.car_spawn.y,.18)
 	g.player.position = g.checkpoint
 	g.player.floor_snap_length = .45
@@ -144,7 +149,9 @@ func crossroads(x: float,z: float) -> float:
 		var mid = length*(.26+.23*i)
 		if absf(z-mid)>16: continue
 		var off = (1 if (i+c)%2 else -1)*x
-		if off>6 and off<42: d = minf(d,absf(z-mid))
+		if off>=0 and off<79: d = minf(d,absf(z-mid))
+	for stop in stops:
+		if absf(z-stop)<18 and absf(x)<=76: d=minf(d,absf(z-stop))
 	return d
 
 func path_x(z,side):
@@ -153,7 +160,7 @@ func path_x(z,side):
 	var shrine = sites[4].z
 	var taper = smoothstep(13,54,minf(absf(z-village),absf(z-shrine)))
 	var near_hub = minf(absf(z-sites[1].z),minf(absf(z-span),absf(z-sites[3].z)))
-	var margin = 14.0+10.0*smoothstep(14,41,near_hub)
+	var margin = 29.0+17.0*smoothstep(16,54,near_hub)
 	return clampf(x,-margin,margin)*taper
 
 func distance_path(x,z):
@@ -163,23 +170,26 @@ func height(x: float,z: float):
 	return elevation(x,z,distance_path(x,z),crossroads(x,z),bed(minf(z,sites[0].z)))
 
 func elevation(x: float,z: float,path_dist: float,junction: float,base: float):
-	var hill = smoothstep(7,29,z)
+	var hill = smoothstep(7,38,z)
 	var away = smoothstep(3,20,path_dist)*smoothstep(2,7,absf(x))*smoothstep(4,17,junction)
 	var noise = height_noise.get_noise_2d(x,z)
 	var relief = 3+noise*6.7
 	match c:
-		0: relief = maxf(0,noise*12+3)
-		1: relief = 6+noise*11
-		2: relief = 5+4*sin(x*.145+z*.048)+noise*3
-		3: relief = -1.6
-		4: relief = -5+noise*4
-		5: relief = 3+absf(noise)*12
-		6: relief = -base-4+noise*5
-		7,9: relief = -base-14
-		8: relief = 2+floorf(noise*4)
+		0: relief = maxf(0,noise*16+3.8)+2.4*floorf(maxf(0,noise*3))
+		1: relief = 5+noise*13
+		2: relief = 1+absf(noise)*9+2.6*sin(sqrt(x*x+fposmod(z,90.)*fposmod(z,90.))*.19)
+		3: relief = 3.2+absf(noise)*10.0+sin(x*.15+z*.073)*2.1
+		4: relief = -4+noise*5
+		5: relief = 1.5+absf(noise)*8+absf(sin(.15*x-.08*z))*2.2
+		6: relief = -base-3+noise*9
+		7:
+			var r = Vector2(fposmod(x+30.,60.)-30.,fposmod(z+35.,70.)-35.).length()
+			relief = (smoothstep(7,18,r)-smoothstep(18,23,r))*4.4-1.6+noise*2.7
+		8: relief = 1.2+absf(sin(x*.35+.07*z+noise))*4+noise*7
+		9: relief = .5+noise*3+9*smoothstep(.15,.55,noise)
 	var y = hill*(base+away*relief)
 	if not ocean:
-		y += (17.0 if c!=3 else 3.0)*smoothstep(42,bounds_x,absf(x))
+		y += (35.0+noise*19+9*sin(z*.031))*smoothstep(79,bounds_x,absf(x))
 	y += 10*smoothstep(length-5,length+9,z)
 	var slope = y
 	if flooded:
@@ -191,12 +201,16 @@ func elevation(x: float,z: float,path_dist: float,junction: float,base: float):
 		slope = lerpf(slope,deck,1.0-smoothstep(4,26,d))
 	for hub in sites:
 		var dz = absf(z-hub.z)
-		if dz>25: continue
+		if dz>26: continue
 		var dx = absf(x-hub.x)
 		if hub.x==0:
-			slope = lerpf(slope,hub.y,(1.0-smoothstep(12,21,dz))*(1.0-smoothstep(15,26,dx)))
+			slope = lerpf(slope,hub.y,(1.0-smoothstep(15,26,dz))*(1.0-smoothstep(17,29,dx)))
 		elif dx<24:
-			slope = lerpf(slope,hub.y,(1.0-smoothstep(11,21,dz))*(1.0-smoothstep(10,22,dx)))
+			slope = lerpf(slope,hub.y,(1.0-smoothstep(14,25,dz))*(1.0-smoothstep(16,24,dx)))
+	if absf(x)>47:
+		for stop in stops:
+			if absf(z-stop)<30:
+				slope=lerpf(slope,bed(stop),(1.-smoothstep(15.,30.,absf(z-stop)))*(1.-smoothstep(8.,20.,absf(absf(x)-68.))))
 	return slope
 
 func point(x,z):
@@ -204,7 +218,14 @@ func point(x,z):
 
 func build_land(g):
 	# A shared height grid prevents seams and repeated noise evaluation at cell edges.
-	var stride = bounds_x+1
+	# Fine mesh on walkable paths, coarser rock faces at the edge.
+	var xs = range(-80,82,2)
+	for x in range(84,bounds_x,6):
+		xs.push_front(-x)
+		xs.append(x)
+	xs.push_front(-bounds_x)
+	xs.append(bounds_x)
+	var stride = xs.size()
 	var vertices = PackedVector3Array()
 	var colors = PackedColorArray()
 	for z in range(6,int(length)+11,2):
@@ -212,12 +233,12 @@ func build_land(g):
 		var left = path_x(z,-1)
 		var right = path_x(z,1)
 		var base = bed(minf(z,sites[0].z))
-		for x in range(-bounds_x,bounds_x+1,2):
+		for x in xs:
 			var distance = minf(absf(x-left),absf(x-right))
 			var junction = crossroads(x,z)
 			var p = Vector3(x,elevation(x,z,distance,junction,base),z)
 			vertices.append(p)
-			var path_d = minf(minf(distance,junction),absf(x) if c in [3,6,7,9] else 200.)
+			var path_d = minf(minf(distance,junction),absf(x) if c in [1,7] else 200.)
 			var cavity = (1.0-smoothstep(6,13,absf(x-sites[2].x)))*(1.0-smoothstep(4,9,absf(z-sites[2].z)))
 			colors.append(Color(1.0-smoothstep(2.1,4.7,path_d),cavity,smoothstep(-.4,.8,p.y)))
 	var rows = int(vertices.size()/stride)
@@ -244,25 +265,26 @@ func build_land(g):
 					for j in [k-stride-1,k-stride,k,k-stride-1,k,k-1]: st.add_index(j)
 		st.generate_tangents()
 		var mesh = g.mesh(root,st.commit(),Vector3.ZERO,ground)
-		mesh.visibility_range_end = 145 if eco else 220
+		mesh.visibility_range_end = 250 if eco else 390
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh.create_trimesh_collision()
 	if flooded:
 		var water = PlaneMesh.new()
-		water.size = Vector2(280,length+40) if ocean else Vector2(16,123)
+		water.size = Vector2(330,length+12) if ocean else Vector2(16,123)
 		var surface = ShaderMaterial.new()
 		surface.shader = preload("res://scripts/river.gdshader")
 		surface.set_shader_parameter("bump",texture("coast_sand_rocks_02","nor_gl"))
-		surface.set_shader_parameter("tint",Color(["162632","18443f","986638","262d50","167b91","84c1da","9d2414","372a70","734744","1c183d"][c]))
+		surface.set_shader_parameter("tint",Color(["162632","18443f","986638","262d50","3d4132","84c1da","9d2414","372a70","734744","1c183d"][c]))
 		surface.set_shader_parameter("zone",c)
 		var pool = g.mesh(root,water,Vector3(0,-.69 if c in [1,4,5] else (-7 if c in [7,9] else -1.6),length*.5 if ocean else span),surface)
 		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in range(-5,6):
 			var block = g.box(root,Vector3(i*2,bed(span)-.55,span),Vector3(2.01,1.14,4),Color.WHITE,true)
 			block.get_child(0).material_override = wall
-	# Keep the approaches to the old jump course intact.
+	# Natural bank with a wide opening into the basin.
 	for x in [-1,1]:
-		var edge = g.box(root,Vector3(x*(bounds_x+7.5)*.5,4,6),Vector3(bounds_x-7.5,14,.4),Color.WHITE,true)
-		edge.get_child(0).material_override = stone
+		var edge = g.box(root,Vector3(x*(bounds_x+12)*.5,4,6),Vector3(bounds_x-12,14,.4),Color.WHITE,true)
+		edge.get_child(0).visible = false
 
 func batch(key,shape,pos,scale,angles=Vector3.ZERO):
 	if not key.begins_with("far_") and not key.begins_with("grass"):
@@ -315,10 +337,8 @@ func cluster(g,leaves):
 	return st.commit()
 
 func decorate(g):
-	var rock = SphereMesh.new()
-	rock.radial_segments = 8
-	rock.rings = 4
-	rock.material = stone
+	var rock = outcrop(5)
+	var slag = outcrop(47)
 	var trunk = CylinderMesh.new()
 	trunk.radial_segments = 7
 	trunk.material = g.mat(Color("49362a"))
@@ -326,8 +346,9 @@ func decorate(g):
 	trunk.bottom_radius = .39
 	var leaves = cluster(g,true)
 	var grass = cluster(g,false)
+	herb = grass
 	preload("res://scripts/horizons.gd").new().build(g,self)
-	for i in range(620 if eco else 1190):
+	for i in range(int(length*(1.60 if eco else 3.35))):
 		var x = rng.randf_range(-bounds_x+3,bounds_x-3)
 		var z = rng.randf_range(11,length-13)
 		var d = distance_path(x,z)
@@ -335,25 +356,27 @@ func decorate(g):
 		var reserved = false
 		for hub in sites:
 			if absf(z-hub.z)<15 and absf(x-hub.x)<17: reserved = true
+		for stop in stops:
+			if absf(z-stop)<17 and absf(absf(x)-68)<11: reserved=true
 		if reserved: continue
-		if absf(x)>28 and absf(x)<43 and absf(fposmod(z/length-.26+.115,.23)-.115)<.024: continue
+		if absf(x)>60 and absf(x)<84 and absf(fposmod(z/length-.26+.115,.23)-.115)<.024: continue
 		var p = point(x,z)
-		if p.y<-.6 or c in [3,9]: continue
+		if p.y<-.6: continue
 		var h = rng.randf_range(1.2,5.9)
-		var tree = (c==1 and i%3!=0) or (c==4 and i%4==0) or (c==5 and i%10==0)
+		var tree = c==1 and i%5!=0
 		if tree:
-			h += 2.8
+			h += 4.8
 			batch("bark",trunk,p+Vector3.UP*(h*.5-.55),Vector3(1,h*.5,1))
-			for j in range(5):
+			for j in range(6):
 				var angle = 2.4*j
 				var offset = Vector3(cos(angle),0,sin(angle))
 				var base = p+Vector3.UP*(h-.55-j*.59)
 				batch("branches",trunk,base+offset*.67,Vector3(.42,.96,.42),Vector3(0,-angle,-1.25))
 				batch("leaves",leaves,base+offset*1.3+Vector3.UP*.45,Vector3(2.1,1.7,2.1))
 		else:
-			h *= smoothstep(4,17,d)+.25
-			batch("rock",rock,p-Vector3.UP*.35,Vector3(h*1.4,h*1.15,h*1.6),Vector3(.21,x,.36))
-		if tree or h>1.55:
+			h *= (smoothstep(4,18,d)+.15)*(.68 if c in [7,9,5] else 1.)
+			batch("rock" if i%2 else "slab",rock if i%2 else slag,p-Vector3.UP*.25,Vector3(h*1.8,h*rng.randf_range(.85,1.95),h*1.6),Vector3(.19,x,.17))
+		if tree or (h>1.55 and absf(x)<78):
 			var body = StaticBody3D.new()
 			root.add_child(body)
 			var shape = CollisionShape3D.new()
@@ -362,35 +385,52 @@ func decorate(g):
 			shape.shape.height = h if tree else h*.6
 			body.add_child(shape)
 			body.position = p+Vector3.UP*(shape.shape.height*.5-.42)
-	for i in range(1350 if eco else 3900):
+	for i in range(int(length*(3.25 if eco else 7.8))):
 		var z = rng.randf_range(11,length-6)
-		var x = path_x(z,1 if i%2 else -1)+rng.randf_range(-12,12)
-		var size = rng.randf_range(.17,.74)
-		if minf(distance_path(x,z),crossroads(x,z))<2.6: continue
+		var x = path_x(z,1 if i%2 else -1)+rng.randf_range(-8,8)
+		var size = rng.randf_range(.07,.53)
+		if minf(distance_path(x,z),crossroads(x,z))<1.6: continue
 		var p = point(x,z)
-		if c in [3,9] or p.y<-.6: continue
-		if i%4==0 or c not in [1,4]: batch("stones",rock,p,Vector3(size,size*.57,size*1.5))
+		if p.y<-.6: continue
+		if i%6==0 or c!=1: batch("stones",rock,p,Vector3(size,size*.57,size*1.5))
 		else: batch("grass"+str(int(z/36)),grass,p-Vector3.UP*.06,Vector3.ONE*size)
+	# Smaller deposits line each trail and continue right through the settlements.
+	for i in range(130 if eco else 245):
+		var z = rng.randf_range(sites[0].z-22,sites[0].z+26)
+		var x = (1 if i%2 else -1)*rng.randf_range(1.7,8)
+		var p = point(x,z)
+		var size = rng.randf_range(.07,.44)
+		if c==1 and i%5: batch("grassD",grass,p-Vector3.UP*.06,Vector3.ONE*size*2)
+		else: batch("stones",rock,p,Vector3(size*1.6,size,size),Vector3(.23,i,.1))
+	for sign_x in [-1,1]:
+		for i in range(23):
+			var s = rng.randf_range(2.6,7.5)
+			batch("bank",rock,Vector3(sign_x*(15+i*4),-.65,5),Vector3(s*1.4,s*1.8,s),Vector3(.1,i,.37))
 	preload("res://scripts/landmarks.gd").new().build(g,self)
 
+func outcrop(seed_value):
+	var raw = SphereMesh.new()
+	raw.radial_segments = 9
+	raw.rings = 5
+	var arrays = raw.get_mesh_arrays()
+	var verts = arrays[Mesh.ARRAY_VERTEX]
+	for i in range(verts.size()):
+		var p = verts[i]*2.0
+		var m = maxf(.2,maxf(absf(p.x),maxf(absf(p.y),absf(p.z))))
+		var scale = .8+.10*sin(seed_value+p.x*4.+p.y*6.)+.09*cos(7*p.z-5*p.y)
+		var shape = p.lerp(p/m,.56)*scale
+		shape.x+=.21*shape.y
+		shape.y*=.77+.18*shape.z
+		verts[i]=shape*.56
+	arrays[Mesh.ARRAY_VERTEX]=verts
+	var out=ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	out.surface_set_material(0,stone)
+	return out
+
 func populate(g):
-	var fauna = [
-		["Renard","Lapin"],["Chevreuil","Herisson","ecureuil"],["triceraptor"],
-		["Blaireau"],["Sanglier","Chevreuil"],["Lynx","Ourson"],["triceraptor"],
-		["Lapin","Renard"],["Blaireau","Lynx"],["Ourson","Chevreuil"]][c]
-	for i in range(fauna.size()):
-		var key = fauna[i]
-		var side = -1 if i%2 else 1
-		var z = length*(.80-i*.21)
-		var x = path_x(z,side)+side*2.4
-		var actor = Node3D.new()
-		root.add_child(actor)
-		actor.position = point(x,z)
-		var model = load(g.MODELS[key]).instantiate()
-		actor.add_child(model)
-		var h = {"Renard":.66,"Lapin":.38,"Chevreuil":1.55,"Herisson":.29,"ecureuil":.32,"triceraptor":3.45,"Blaireau":.54,"Sanglier":1.12,"Lynx":.89,"Ourson":.93}[key]
-		g.normalize_visual(model,h)
-		movers.append({"node":actor,"base_y":model.position.y,"anim":g.find_anim(model),"home":actor.position,"phase":i*2.8,"panic":0.0,"key":key})
+	population = preload("res://scripts/colonists.gd").new()
+	population.setup(g,self)
 	if c==4:
 		leviathan = Node3D.new()
 		root.add_child(leviathan)
@@ -400,7 +440,7 @@ func populate(g):
 		var clips = g.find_anim(swimmer)
 		clips.get_animation("swim").loop_mode = Animation.LOOP_LINEAR
 		clips.play("swim")
-	if c in [0,2,3,5,8,9]:
+	if c in [0,1,3,4]:
 		plane = Node3D.new()
 		root.add_child(plane)
 		var jet = load(g.MODELS["Jet" if c in [0,3,9] else "Sirocco"]).instantiate()
@@ -414,11 +454,12 @@ func populate(g):
 func tick(g,dt):
 	var pos = g.player.position
 	if pos.z < -17:
-		root.visible = false
-		g.camera.far = 150
+		population.hide_all()
+		root.visible = true
+		g.camera.far = 540
 		return
 	root.visible = true
-	g.camera.far = 370
+	g.camera.far = 540
 	if pos.z>6:
 		wind_timer -= dt
 		if wind_timer<=0:
@@ -444,33 +485,7 @@ func tick(g,dt):
 		var theta = g.elapsed*.26
 		plane.position = Vector3(80*sin(theta),28+6*cos(theta*2),length*.52+92*cos(theta))
 		plane.rotation = Vector3(.06,theta+PI/2,-.25)
-	for a in movers:
-		var animal = a.node
-		var d = pos.distance_to(animal.position)
-		animal.visible = d<78
-		if a.anim: a.anim.active = d<78
-		if d>78: continue
-		var time = g.elapsed+a.phase
-		var dir = animal.position-pos
-		dir.y = 0
-		var flee = d<4.2
-		var rest = sin(time*.61)>.36
-		var next = a.home+Vector3(1.7*sin(time*.45),0,3*cos(time*.33))
-		if flee: next = animal.position+dir.normalized()*2.2
-		elif rest: next = animal.position
-		var delta = next-animal.position
-		delta.y = 0
-		if a.key=="ecureuil":
-			var hop = absf(sin(time*(15.0 if flee else 8.0))) if delta.length()>.05 else 0.0
-			animal.get_child(0).position.y = a.base_y+.12*hop
-			animal.rotation.x = -.24*hop
-		if delta.length()>.05:
-			var step = delta.limit_length(dt*(4.1 if flee else 1.3))
-			var test = animal.position+step
-			if test.distance_to(a.home)<9 and height(test.x,test.z)>-.3:
-				animal.position = point(test.x,test.z)
-				animal.rotation.y = lerp_angle(animal.rotation.y,atan2(step.x,step.z),minf(1,5*dt))
-		g.play_first_clip(a.anim,["run","trot","walk"] if flee else (["eat","look","idle"] if rest else ["walk","trot","idle"]))
+	population.update(g,self,dt)
 	for hoop in caches:
 		if not hoop.visible: continue
 		hoop.rotate_y(dt)

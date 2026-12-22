@@ -7,6 +7,9 @@ const VERBS = {"collect":"Ramasser","rescue":"Briser le verrou","signal":"Accord
 const ORDERS = [[1,2,0],[2,0,1],[0,2,1],[2,1,0],[1,0,2]]
 const GOLD = Color("ffce79")
 const MINT = Color("72f5d6")
+var navigator = preload("res://scripts/navigation.gd").new()
+var earned = false
+var greets = false
 var g
 var story: Dictionary
 var index = 0
@@ -42,6 +45,7 @@ func setup(game):
 	collected = record.mask
 	hits = record.hits
 	g.journal_button.show()
+	navigator.mount(g)
 	action = g.button("",interact)
 	action.add_theme_font_size_override("font_size",23)
 	action.hide()
@@ -67,7 +71,10 @@ func setup(game):
 		g.car_spawn = g.car.position
 	rebuild()
 	restore_route()
-	g.notify(g.valley.Atlas.TITLES[g.chapter]+"   ·   "+("Journal mis à jour" if index else places[0]),4)
+	refresh_navigation()
+	if index<5 and not started:
+		g.notify(current().npc+" t’attend. Approche-toi à pied pour lui parler.",4)
+	elif index<5: g.notify("Mission reprise   ·   "+current().name,3)
 
 # Track relic IDs rather than their collection order. A lost fight restarts its wave.
 func save_route():
@@ -127,7 +134,10 @@ func restore_site(id):
 		seal.get_child(2+id).get_child(0).material_override = g.mat(MINT,true)
 
 func rebuild():
-	if is_instance_valid(group): group.queue_free()
+	if is_instance_valid(group):
+		group.hide()
+		group.queue_free()
+	greets = false
 	markers.clear()
 	action.hide()
 	near_item = -1
@@ -147,19 +157,37 @@ func rebuild():
 	var actor = g.hero_scene.instantiate()
 	npc.add_child(actor)
 	g.normalize_visual(actor,1.67+index*.034)
-	# The crew appear as coloured transmissions through Kayro's gauntlet.
-	var hologram = StandardMaterial3D.new()
-	hologram.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hologram.albedo_color = MINT.lerp(g.CHAPTERS[g.chapter][2],.2*index)
-	hologram.albedo_color.a = .56
-	hologram.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hologram.rim_enabled = true
+	# Keep the crew opaque and lit, including the original face and suit details.
+	var dyes = ["45d8b8","f1bb59","a891e7","79b7ee","f78b59","dee8f4"]
+	var dye = Color(dyes[q.npc.hash()%dyes.size()])
+	var suit = Shader.new()
+	suit.code = """
+shader_type spatial;
+uniform sampler2D uniform_map : source_color, filter_linear_mipmap;
+uniform vec3 uniform_color : source_color;
+void fragment() {
+	vec3 original = texture(uniform_map,UV).rgb;
+	float mask = smoothstep(.024,.20,original.r-max(original.g,original.b));
+	vec3 dyed = uniform_color*(.08+original.r*1.23);
+	ALBEDO = mix(original,dyed,mask);
+	ROUGHNESS = .64;
+}
+"""
 	for part in actor.find_children("*","MeshInstance3D",true,false):
-		part.material_overlay = hologram
-		part.visibility_range_end = 43
+		part.visibility_range_end = 63
+		for surface in range(part.mesh.get_surface_count()):
+			var mat = part.get_active_material(surface)
+			if mat is StandardMaterial3D and mat.albedo_texture:
+				var cloth = ShaderMaterial.new()
+				cloth.shader = suit
+				cloth.set_shader_parameter("uniform_map",mat.albedo_texture)
+				cloth.set_shader_parameter("uniform_color",dye)
+				part.set_surface_override_material(surface,cloth)
 	npc_anim = g.find_anim(actor)
-	g.play_first_clip(npc_anim,["idle"])
-	signpost(npc,"◆  "+q.npc,Vector3.UP*2.28,GOLD)
+	g.play_first_clip(npc_anim,["kneel","idle"] if q.kind=="rescue" else ["idle"])
+	var tag = signpost(npc,q.npc.to_upper(),Vector3.UP*2.15,GOLD)
+	tag.font_size = 51
+	tag.visibility_range_end = 36
 	if q.kind=="rescue":
 		cell = Node3D.new()
 		group.add_child(cell)
@@ -212,7 +240,7 @@ func rebuild():
 			g.box(point,Vector3.UP*.98,Vector3(.16,.16,.16),MINT,false,true)
 		if q.kind=="escort": g.box(point,Vector3.UP*.44,Vector3(.08,.86,.08),MINT,false,true)
 		var title = q.item
-		if q.kind=="signal": title = "Fréquence "+str(i+1)
+		if q.kind=="signal": title = "Balise "+str(i+1)
 		if q.kind=="escort": title += " "+str(i+1)
 		signpost(point,title,Vector3.UP*1.72,GOLD)
 		markers.append(point)
@@ -239,6 +267,7 @@ func begin():
 	g.checkpoint = hub+Vector3(0,.4,2)
 	save()
 	rebuild()
+	refresh_navigation()
 	g.notify(instruction(),5)
 
 func defeated():
@@ -249,10 +278,12 @@ func defeated():
 func finish():
 	var old_hp = g.rpg.max_hp()
 	var old_pet = g.rpg.neox_hp()
-	if not g.rpg.reward_quest(g.chapter,index): return
-	g.hp = mini(g.rpg.max_hp(),g.hp+20+g.rpg.max_hp()-old_hp)
-	g.stamina = g.rpg.max_stamina()
-	if g.neox_recovery<=0: g.neox_life += g.rpg.neox_hp()-old_pet
+	earned = g.rpg.reward_quest(g.chapter,index)
+	if not earned and g.rpg.journey(g.chapter).index!=index+1: return
+	if earned:
+		g.hp = mini(g.rpg.max_hp(),g.hp+20+g.rpg.max_hp()-old_hp)
+		g.stamina = g.rpg.max_stamina()
+		if g.neox_recovery<=0: g.neox_life += g.rpg.neox_hp()-old_pet
 	g.checkpoint = hub+Vector3(0,.35,2)
 	g.refresh_rpg_meters()
 	restore_site(index)
@@ -263,6 +294,7 @@ func finish():
 	hits=0
 	g.score.play(5,12)
 	rebuild()
+	refresh_navigation()
 	show_page("reward")
 
 func interact():
@@ -275,7 +307,7 @@ func interact():
 	var id = nearest()
 	if id<0 or g.player.position.distance_to(markers[id].global_position)>2.35: return
 	if q.kind=="signal" and id!=signal_order[step]:
-		g.notify("Fréquence incorrecte • "+instruction(),4)
+		g.notify("Balise incorrecte • "+instruction(),4)
 		g.score.play(4,-5)
 		return
 	if q.kind=="escort" and npc.global_position.distance_to(markers[id].global_position)>2.55:
@@ -287,7 +319,9 @@ func interact():
 	g.score.play(5,step*2)
 	action.hide()
 	if step==COUNTS[q.kind]: finish()
-	else: save()
+	else:
+		save()
+		refresh_navigation()
 
 func nearest():
 	var id = -1
@@ -302,7 +336,10 @@ func nearest():
 	return id
 
 func tick(dt):
-	if index>=5: return
+	next_ui -= dt
+	if index>=5:
+		if next_ui<=0: refresh_navigation()
+		return
 	var p = g.player.position
 	if p.z<5.4 and g.wave==0:
 		g.player.position = Vector3(0,.35,10)
@@ -323,6 +360,7 @@ func tick(dt):
 					started=false
 					save()
 					rebuild()
+					refresh_navigation()
 					g.notify("Protection rompue • Reparle à "+q.npc,4)
 					return
 				save()
@@ -334,6 +372,11 @@ func tick(dt):
 		var face = p-npc.global_position
 		face.y=0
 		if face.length()>.02: npc.rotation.y = atan2(face.x,face.z)
+		if not started and not greets and dist<19.0 and q.kind!="rescue":
+			g.play_first_clip(npc_anim,["wave","look"])
+			greets=true
+		elif npc_anim and not npc_anim.is_playing():
+			g.play_first_clip(npc_anim,["defend","idle"] if q.kind=="guard" and started else ["idle"])
 		if started and q.kind=="escort":
 			var walk = face.length()>1.1 and dist<22.0
 			if walk:
@@ -352,49 +395,101 @@ func tick(dt):
 		for point in markers:
 			point.get_child(0).rotation.y+=dt*1.6
 			point.get_child(0).position.y = .94+.09*sin(time*3)
-	next_ui-=dt
-	if next_ui>0: return
-	next_ui=.10
-	if npc_anim: npc_anim.active = dist<42
-	target = hub
-	var label = places[index]+" • "+q.npc
-	var prompt = false
+	if next_ui<=0: refresh_navigation()
+
+func nearest_foe():
+	var dist = INF
+	var choice = null
+	for m in g.mobs:
+		if m.hp<=0 or not is_instance_valid(m.body): continue
+		var candidate = m.body.position.distance_squared_to(g.player.position)
+		if candidate<dist:
+			choice=m
+			dist=candidate
+	return choice
+
+func aim(destination,caption,order,hostile=false,ready_here=false):
+	target = destination
+	navigator.aim(g,target,caption,order,hostile,ready_here)
+	guide = "%s   ·   %d m" % [order,navigator.metres]
+
+func navigate_arena():
+	var p = g.player.position
+	var name = g.CHAPTERS[g.chapter][4]
+	if g.boss_defeated:
+		aim(Vector3(0,0,-134),"Fragment obtenu","Traverse le portail")
+		return
+	var foe = nearest_foe()
+	if foe!=null:
+		if foe.boss and g.chapter==9 and g.realm.collected<3 and foe.guardian.phase>=1:
+			for ring in g.realm.pickups:
+				if ring.visible and ring.position.z< -116:
+					aim(Vector3(ring.position.x,0,ring.position.z),"Bouclier de Varkhan","Traverse les anneaux  %d/3" % g.realm.collected)
+					return
+		if foe.boss:
+			aim(foe.body.position,"Gardien  /  Niveau %d" % foe.level,"Affronte "+name,true)
+		else:
+			aim(foe.body.position,"Arène %d sur 3" % g.wave,"Élimine les adversaires  ·  %d" % g.mobs.size(),true)
+		return
+	if p.z>6:
+		aim(Vector3(0,0,4),"Cinq missions accomplies","Franchis la porte des arènes" if g.car_mode=="" else "Rejoins la porte et descends")
+		return
+	var next = mini(8,g.wave*2+2)
+	var across = g.platforms[next-1]
+	if p.z>across.z+2.7:
+		aim(across,"Vers "+name if next==8 else "Vers l’arène %d" % (g.wave+1),"Saute vers la plateforme")
+	elif g.wave>=1 and g.wave<=3 and g.realm.pickups[g.wave-1].visible and p.z>=across.z-1:
+		aim(across,"Anneau %d sur 3" % g.wave,"Traverse l’anneau lumineux")
+	else:
+		aim(g.platforms[next],"Dernière arène" if next==8 else "Arène %d sur 3" % (g.wave+1),"Rejoins "+name if next==8 else "Avance jusqu’au combat")
+
+func refresh_navigation():
+	next_ui = .065
+	if index>=5:
+		action.hide()
+		navigate_arena()
+		return
+	var p = g.player.position
+	var q = current()
+	var dist = p.distance_to(hub)
+	if npc_anim: npc_anim.active = dist<58
+	var title = "%d/5   ·   %s" % [index+1,q.name]
 	var walking = g.car_mode==""
 	if not started:
-		if hub.x!=0 and absf(p.z-hub.z)>9 and absf(p.x-hub.x)>11:
-			target = g.valley.point(g.valley.path_x(hub.z,signf(hub.x)),hub.z)
-			label = "Vers "+places[index]+" • bifurcation"
-		if index>0:
-			var prior=g.valley.site(index-1)
-			if absf(prior.x)>20 and absf(p.z-prior.z)<9 and absf(p.x-prior.x)<13:
-				target=g.valley.point(g.valley.path_x(prior.z,signf(prior.x)),prior.z)
-				label="Rejoins la piste"
-		if walking and dist<3.2:
+		var order = "Parle à "+q.npc+"  ·  "+places[index]
+		if not walking and dist<7.0: order = "Descends pour parler à "+q.npc
+		action.visible = walking and dist<3.2
+		if action.visible:
 			action.text = "Dialoguer  ·  "+q.npc
-			prompt = true
-		elif dist<5 and not walking: label = "Descendre du véhicule"
-	elif markers.is_empty():
-		for m in g.mobs:
-			if m.body.position.distance_to(p)<target.distance_to(p) or target==hub: target=m.body.position
-		label = "Combat %d/3" % step
-		if q.kind=="guard": label+=" · Protection %d %%" % (100-hits*10)
-	else:
-		near_item = nearest()
-		var id = signal_order[step] if q.kind=="signal" else near_item
-		if id<0: return
-		target = markers[id].global_position
-		label = "%s %d/%d" % [q.item,step,markers.size()]
-		if q.kind=="signal": label="Fréquence %d · %d/3" % [id+1,step]
-		if walking and markers[near_item].global_position.distance_to(p)<=2.35:
-			action.text=VERBS[q.kind]
-			if q.kind=="signal": action.text+=" · "+str(near_item+1)
-			prompt = true
-	action.visible = prompt
-	if not walking and dist<7: label="Descendre du véhicule"
-	var diff = (target-p).rotated(Vector3.UP,-g.orbit)
-	var bearing = roundi(atan2(diff.x,-diff.z)*4/PI)
-	var arrow = ["↑","↗","→","↘","↓","↙","←","↖"][posmod(bearing,8)]
-	guide = "%d/5   %s   %s %d m" % [index+1,label,arrow,roundi(diff.length())]
+			order = "Touche « Dialoguer »"
+		aim(hub,title,order,false,action.visible)
+		return
+	var order = BOOK.TASKS[g.chapter][index]
+	if markers.is_empty():
+		action.hide()
+		var foe = nearest_foe()
+		order += "  %d/3" % step
+		if q.kind=="guard": title += "  ·  Intégrité %d %%" % (100-hits*10)
+		aim(foe.body.position if foe else hub,title,order,true)
+		return
+	near_item = nearest()
+	var id = signal_order[step] if q.kind=="signal" else near_item
+	if id<0 or id>=markers.size(): return
+	var goal = markers[id].global_position
+	var close = goal.distance_to(p)<=2.35
+	if q.kind=="signal":
+		order = "Active la balise %d  ·  %d/3" % [id+1,step]
+	else: order += "  %d/%d" % [step,markers.size()]
+	action.visible = walking and close
+	if not walking and dist<24: order = "Descends du véhicule"
+	elif action.visible:
+		if q.kind=="escort" and npc.global_position.distance_to(goal)>2.55:
+			action.hide()
+			order = "Attends "+q.npc+" au repère"
+		else:
+			action.text = VERBS[q.kind]+"  ·  "+q.item
+			if q.kind=="signal": action.text = "Activer la balise %d" % (id+1)
+	aim(goal,title,order,false,action.visible)
 
 func paragraph(parent,words,size,color=Color("e3eaf5")):
 	var line = g.text_label(words,size)
@@ -406,7 +501,9 @@ func paragraph(parent,words,size,color=Color("e3eaf5")):
 	parent.add_child(line)
 	return line
 
-func reward_text(i):
+func reward_text(i,just_finished=false):
+	if (just_finished and not earned) or (not just_finished and g.rpg.claimed.has("sols/%d/%d" % [g.chapter,i])):
+		return "Récompense déjà obtenue"
 	var text = "+%d XP   ·   +%d crédits   ·   +20 PV" % [g.rpg.quest_xp(g.chapter,i),12+3*i]
 	if i==4: text+="\n+1 noyau   ·   "+story.gear+"   ·   "+g.RPG.BONUSES[g.chapter%5]
 	return text
@@ -451,8 +548,9 @@ func show_page(mode):
 		chart.progress=index
 		chart.hero=g.player.position
 		chart.vehicle=g.car.position
+		chart.destination=target
 		col.add_child(chart)
-		if index<5: paragraph(col,guide,23,GOLD)
+		paragraph(col,guide,23,GOLD)
 		for i in range(5):
 			var entry = story.quests[i]
 			col.add_child(HSeparator.new())
@@ -482,7 +580,7 @@ func show_page(mode):
 		if mode=="reward":
 			paragraph(col,q.done,30)
 			paragraph(col,"MISSION ACCOMPLIE",22,MINT)
-			paragraph(col,reward_text(number),25,GOLD)
+			paragraph(col,reward_text(number,true),25,GOLD)
 			paragraph(col,"Prochaine étape • "+(places[index]+" · "+current().npc if index<5 else "Le sceau est ouvert. Rejoins les arènes."),24)
 		else:
 			paragraph(col,q.line,28)
@@ -493,7 +591,7 @@ func show_page(mode):
 			paragraph(col,reward_text(number),22,GOLD)
 	if not g.rpg.last_save_ok: paragraph(outer,"Sauvegarde impossible • progression en mémoire",21,GOLD)
 	if mode=="brief": outer.add_child(g.button("COMMENCER",begin))
-	outer.add_child(g.button("PLUS TARD" if mode=="brief" else "REPRENDRE",close_page))
+	outer.add_child(g.button("FERMER" if mode=="brief" else "REPRENDRE",close_page))
 
 func close_page():
 	if not is_instance_valid(overlay): return

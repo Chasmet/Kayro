@@ -40,7 +40,7 @@ func run_test():
 	game.player.position = Vector3(0,0.1,-127)
 	game.update_encounters(0.01)
 	assert(game.wave == 4 and game.mobs.size() == 1 and game.mobs[0].boss)
-	assert(game.hud.text.contains("BOSS 180/180") and game.mobs[0].level==10)
+	assert(game.hud.text.contains("BOSS 180/180") and game.mobs[0].level==100)
 	game.mobs[0].hp = 90
 	game.update_encounters(0.01)
 	assert(game.hud.text.contains("BOSS 90/180"))

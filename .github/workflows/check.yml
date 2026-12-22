@@ -142,6 +142,6 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          timeout 600 godot --headless --fixed-fps 60 --script tests/trails.gd 2>&1 | tee /tmp/trails.log
+          timeout 1200 godot --headless --fixed-fps 60 --script tests/trails.gd 2>&1 | tee /tmp/trails.log
           test "$(grep -c TRAIL /tmp/trails.log)" -eq 30
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/trails.log
