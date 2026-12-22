@@ -66,7 +66,7 @@ func setup(game):
 		g.car_spawn = g.car.position
 	rebuild()
 	restore_route()
-	g.notify(story.title+"   ·   "+("Journal mis à jour" if index else "Rejoins le village"),4)
+	g.notify(g.valley.Atlas.TITLES[g.chapter]+"   ·   "+("Journal mis à jour" if index else "Rejoins le village"),4)
 
 # Track relic IDs rather than their collection order. A lost fight restarts its wave.
 func save_route():

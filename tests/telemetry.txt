@@ -40,3 +40,15 @@ func _qa_android():
 	await _qa_pause(5000)
 	cycle_view()
 	print("KAYRO_ANDROID_VIEWS")
+	await _qa_pause(2000)
+	for id in range(10):
+		expedition(id)
+		var pt = valley.site(0)
+		player.position = pt+Vector3(0,.35,17)
+		scout.body.position = player.position+Vector3(2,.35,1)
+		perspective=0
+		pitch=-.035
+		update_camera(1)
+		refresh_view()
+		await _qa_pause(5100)
+		print("PLANET_VIEW ",id)

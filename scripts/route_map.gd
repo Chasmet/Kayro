@@ -19,15 +19,15 @@ func _draw():
 		var x = 26+(size.x-52)*i/10.0
 		draw_line(Vector2(x,8),Vector2(x,226),Color("183349"),1)
 	for y in range(40,222,40): draw_line(Vector2(15,y),Vector2(size.x-15,y),Color("183349"))
-	var basin = project_point(Vector3(0,0,valley.length*.49))
-	draw_rect(Rect2(basin-Vector2(size.x*.116,14),Vector2(size.x*.232,28)),Color("155771"))
+	var basin = project_point(Vector3(0,0,valley.span))
+	if valley.flooded: draw_rect(Rect2(basin-Vector2(size.x*.116,14),Vector2(size.x*.232,28)),Color("155771"))
 	for side in [-1,1]:
 		var points = PackedVector2Array()
 		for i in range(101):
 			var z = valley.length*i*.01
 			points.append(project_point(Vector3(valley.path_x(z,side),0,z)))
 		draw_polyline(points,Color("598597"),3.0,true)
-	draw_line(basin-Vector2(0,39),basin+Vector2(0,39),Color("afe0d6"),3.0)
+	if valley.flooded: draw_line(basin-Vector2(0,39),basin+Vector2(0,39),Color("afe0d6"),3.0)
 	var font = get_theme_default_font()
 	for id in range(5):
 		var p = valley.site(id)
