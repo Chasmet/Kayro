@@ -9,10 +9,20 @@ jobs:
     container: barichello/godot-ci:4.3
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/github-script@v7
+        with:
+          script: await require(process.env.GITHUB_WORKSPACE + '/tools/unpack.cjs')()
       - name: Extract original chapter models
         run: sh tools/prepare.sh
       - name: Import project
         run: godot --headless --editor --path . --import
+      - name: Verify expeditions
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 210 godot --headless --fixed-fps 60 --script tests/expedition.gd 2>&1 | tee /tmp/valley.log
+          test "$(grep -c EXPEDITION_OK /tmp/valley.log)" -eq 10
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/valley.log
       - name: Verify ten bosses, patterns and rewards
         shell: bash
         run: |
@@ -104,3 +114,10 @@ jobs:
           timeout 90 godot --headless --fixed-fps 60 --script tests/powers.gd 2>&1 | tee /tmp/powers.log
           grep -q VARKHAN_SHIELD_OK /tmp/powers.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/powers.log
+      - name: Follow both routes through each valley
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 300 godot --headless --fixed-fps 60 --script tests/trails.gd 2>&1 | tee /tmp/trails.log
+          test "$(grep -c TRAIL /tmp/trails.log)" -eq 20
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/trails.log
