@@ -52,6 +52,9 @@ jobs:
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/village.log
           timeout 150 godot --headless --fixed-fps 60 --script tests/quest_ai.gd 2>&1 | tee /tmp/ai.log
           grep -q KAYRO_QUEST_AI_OK /tmp/ai.log
+          timeout 120 godot --headless --fixed-fps 60 --script tests/surface_update.gd 2>&1 | tee /tmp/surfaces.log
+          grep -q KAYRO_SURFACE_OK /tmp/surfaces.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/surfaces.log
           timeout 90 godot --headless --fixed-fps 60 --script tests/camera_clearance.gd 2>&1 | tee /tmp/clearance.log
           grep -q KAYRO_CAMERA_CLEARANCE_OK /tmp/clearance.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/clearance.log

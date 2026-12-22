@@ -39,6 +39,7 @@ func _qa_android():
 	cycle_view()
 	await _qa_pause(5000)
 	cycle_view()
+	print("CAMERA_DIST ",camera.global_position.distance_to(player.global_position))
 	if camera.global_position.distance_to(player.global_position)<7.0: return
 	print("KAYRO_ANDROID_VIEWS")
 	await _qa_pause(5300)

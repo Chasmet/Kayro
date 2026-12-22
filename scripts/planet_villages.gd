@@ -125,7 +125,8 @@ func village(p):
 func nursery(p):
 	var side = signf(p.x)
 	for s in [-1,1]:
-		var origin = p+Vector3(side*.4,0,s*8.92)
+		# Leave the approach and the distant camera clear behind the quest giver.
+		var origin = p+Vector3(-side*5.7,0,s*9.7)
 		if garden:
 			field(origin,3.35)
 			for i in [-1,0,1]:

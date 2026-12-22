@@ -415,7 +415,7 @@ func aim(destination,caption,order,hostile=false,ready_here=false):
 
 func navigate_arena():
 	var p = g.player.position
-	var name = g.CHAPTERS[g.chapter][4]
+	var name = ("le " if g.chapter==0 else "")+g.CHAPTERS[g.chapter][4]
 	if g.boss_defeated:
 		aim(Vector3(0,0,-134),"Fragment obtenu","Traverse le portail")
 		return
