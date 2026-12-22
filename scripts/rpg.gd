@@ -11,6 +11,9 @@ var cores: int = 0
 var kills: int = 0
 var claimed: Array = []
 var gear: Dictionary = {"gantelet":0,"armure":0,"reserve":0,"neox":0}
+var journeys: Dictionary = {}
+var regions: Dictionary = {}
+var artifacts: Array = []
 var last_save_ok = true
 
 func load_profile(previous_unlocked: int = 0) -> void:
@@ -26,6 +29,14 @@ func load_profile(previous_unlocked: int = 0) -> void:
 	kills = maxi(0,int(cfg.get_value("rpg","kills",0)))
 	var stored_claimed = cfg.get_value("rpg","claimed",[])
 	claimed = stored_claimed if stored_claimed is Array else []
+	var map_state = cfg.get_value("rpg","regions",{})
+	if map_state is Dictionary: regions=map_state
+	var chapters = cfg.get_value("rpg","journeys",{})
+	if chapters is Dictionary: journeys = chapters
+	var items = cfg.get_value("rpg","artifacts",[])
+	if items is Array:
+		for id in items:
+			if id is int and id>=0 and id<10 and not artifacts.has(id): artifacts.append(id)
 	var stored_gear = cfg.get_value("rpg","gear",{})
 	if stored_gear is Dictionary:
 		for key in GEARS:
@@ -33,8 +44,8 @@ func load_profile(previous_unlocked: int = 0) -> void:
 
 func save_profile() -> bool:
 	var cfg = ConfigFile.new()
-	cfg.set_value("rpg","version",1)
-	for key in ["level","xp","credits","cores","kills","claimed","gear"]:
+	cfg.set_value("rpg","version",2)
+	for key in ["level","xp","credits","cores","kills","claimed","gear","journeys","artifacts","regions"]:
 		cfg.set_value("rpg",key,get(key))
 	# Write a complete new file first; do not erase the existing save on failure.
 	var tmp = profile_path+".tmp"
@@ -85,17 +96,17 @@ func discover(key: String) -> bool:
 	return true
 
 func strength(base: int) -> int:
-	return base+roundi(pow(float(mini(level,350)),.72)*.90)+int(gear.gantelet)*3+(3 if level>=10 else 0)+(5 if level>=100 else 0)
+	return base+bonus(0)*2+roundi(pow(float(mini(level,350)),.72)*.90)+int(gear.gantelet)*3+(3 if level>=10 else 0)+(5 if level>=100 else 0)
 
 func damage_taken(raw: int) -> int:
-	var reduction = minf(.42,level*.0015+int(gear.armure)*.032)
+	var reduction = minf(.52,bonus(1)*.04+level*.0015+int(gear.armure)*.032)
 	return maxi(1,roundi(raw*(1.0-reduction)))
 
-func max_hp() -> int: return 100+mini(level,500)*2+int(gear.armure)*12
-func max_stamina() -> int: return 100+mini(level,100)+int(gear.reserve)*12
+func max_hp() -> int: return 100+bonus(2)*15+mini(level,500)*2+int(gear.armure)*12
+func max_stamina() -> int: return 100+bonus(3)*10+mini(level,100)+int(gear.reserve)*12
 func neox_hp() -> int: return 60+mini(level,500)+int(gear.neox)*12
 func neox_damage(boss: bool) -> int:
-	return (6 if boss else 9)+mini(30,int(level/8.0))+int(gear.neox)*2+(3 if level>=75 else 0)
+	return bonus(4)*3+(6 if boss else 9)+mini(30,int(level/8.0))+int(gear.neox)*2+(3 if level>=75 else 0)
 
 func cost(key: String) -> int:
 	return 16+int(gear.get(key,0))*12
@@ -119,3 +130,35 @@ func talent_summary() -> String:
 	if level>=75: list.append("75 · Défenseur Néox")
 	if level>=100: list.append("100 · Maîtrise du gantelet")
 	return "Prochain palier : niv. 10" if list.is_empty() else " • ".join(list)
+
+const BONUSES = ["+2 force", "+4 % défense", "+15 PV", "+10 endurance", "+3 dégâts de Néox"]
+
+func bonus(kind: int) -> int:
+	var total = 0
+	for id in artifacts:
+		if id%5==kind: total+=1
+	return total
+
+func journey(c: int) -> Dictionary:
+	var record = journeys.get(str(c),{})
+	if not record is Dictionary: record = {}
+	var index = clampi(int(record.get("index",0)),0,5)
+	return {"index":index, "active":index<5 and bool(record.get("active",false)),
+		"step":clampi(int(record.get("step",0)),0,3), "hits":clampi(int(record.get("hits",0)),0,9),
+		"mask":clampi(int(record.get("mask",0)),0,7), "ending":bool(record.get("ending",false))}
+
+func quest_xp(c: int, index: int) -> int:
+	return 55 + c*12 + index*10
+
+func reward_quest(c: int,index: int) -> bool:
+	var key = "chronicle/%d/%d" % [c,index]
+	if claimed.has(key) or journey(c).index!=index or index<0 or index>4: return false
+	claimed.append(key)
+	grant_xp(quest_xp(c,index))
+	credits += 12+index*3
+	if index==4 and not artifacts.has(c):
+		artifacts.append(c)
+		cores += 1
+	journeys[str(c)] = {"index":index+1}
+	save_profile()
+	return true

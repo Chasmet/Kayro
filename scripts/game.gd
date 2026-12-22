@@ -146,6 +146,8 @@ const MODELS = {
 }
 const PATROLS = [["Contre","Porte"],["FaimPlis","Vitrail"],["Accord","Contre"],["Porte","vorthex"],["NacreCreuse","Maree"],["Vitrail","Porte"],["Contre","Maree"],["EclatVide","Accord"],["Porte","vorthex"],["FaimPlis","EclatVide"]]
 var valley
+var logbook
+var journal_button: Button
 var scout
 var perspective = 0
 var orbit = 0.0
@@ -178,6 +180,7 @@ func clear_game():
 	active = false
 	score.intensity = 0
 	realm = null
+	logbook = null
 	valley = null
 	scout = null
 	wheels = null
@@ -352,7 +355,8 @@ func show_chapters():
 	col.add_child(text_label("LES DIX MONDES", 40))
 	for i in range(CHAPTERS.size()):
 		var b = button("%02d  ·  %s   /   %s" % [i+1, CHAPTERS[i][0],CHAPTERS[i][4]], expedition.bind(i))
-		b.add_theme_font_size_override("font_size",24)
+		b.text += "  ·  %d/5" % rpg.journey(i).index
+		b.add_theme_font_size_override("font_size",21)
 		b.disabled = i > unlocked
 		col.add_child(b)
 	col.add_child(button("RETOUR", show_menu))
@@ -395,6 +399,8 @@ func expedition(index: int):
 	valley = preload("res://scripts/valley.gd").new()
 	valley.init(self)
 	valley.populate(self)
+	logbook = preload("res://scripts/journey.gd").new()
+	logbook.setup(self)
 	scout.body.position = player.position+Vector3(1,.4,1)
 	scout.plan = 0
 	scout.goal = scout.body.position
@@ -821,6 +827,12 @@ func build_hud():
 	profile_button.custom_minimum_size = Vector2(130,58)
 	profile_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(profile_button)
+	journal_button = button("JOURNAL",open_journal)
+	journal_button.add_theme_font_size_override("font_size",19)
+	journal_button.custom_minimum_size = Vector2(130,58)
+	journal_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	journal_button.visible = false
+	actions.add_child(journal_button)
 	var pause = button("MENU",show_menu)
 	pause.custom_minimum_size = Vector2(130,58)
 	pause.add_theme_font_size_override("font_size",20)
@@ -833,7 +845,7 @@ func build_hud():
 	controls = TouchControls.new()
 	root.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	controls.protected_controls.assign([view_button,profile_button,pause])
+	controls.protected_controls.assign([view_button,profile_button,journal_button,pause])
 	controls.move_changed.connect(func(value): move_touch = value)
 	controls.action_pressed.connect(on_foot_action)
 	controls.look.connect(func(delta):
@@ -856,6 +868,7 @@ func _physics_process(delta):
 		return
 	elapsed += delta
 	tick_rpg(delta)
+	if logbook: logbook.tick(delta)
 	if valley: valley.tick(self,delta)
 	scout.tick(self,delta)
 	realm.tick(self,delta)
@@ -975,8 +988,14 @@ func recover():
 	update_camera(1)
 	notify("Reprise au point de contrôle",2)
 
+func open_journal():
+	if logbook and active: logbook.show_page("journal")
+
 func _unhandled_key_input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
+		if logbook and is_instance_valid(logbook.overlay):
+			if event.physical_keycode in [KEY_ESCAPE,KEY_J]: logbook.close_page()
+			return
 		if is_instance_valid(stats_overlay):
 			if event.physical_keycode in [KEY_ESCAPE,KEY_TAB]: close_rpg_profile()
 			return
@@ -985,6 +1004,9 @@ func _unhandled_key_input(event):
 			KEY_SPACE: on_foot_action("jump")
 			KEY_F: on_foot_action("punch_right")
 			KEY_V: cycle_view()
+			KEY_J: open_journal()
+			KEY_G:
+				if logbook: logbook.interact()
 			KEY_R: on_foot_action("power")
 			KEY_C: on_foot_action("crouch_off" if crouching else "crouch_on")
 			KEY_SHIFT: on_foot_action("dodge")
@@ -995,7 +1017,7 @@ func _unhandled_key_input(event):
 func update_encounters(delta):
 	var z = player.position.z
 	if mobs.is_empty():
-		if wave == 0 and z < -24:
+		if wave == 0 and z < -24 and (not logbook or logbook.index==5):
 			spawn_wave(1,-30,4)
 		elif wave == 1 and z < -53:
 			spawn_wave(2,-60,6)
@@ -1013,6 +1035,7 @@ func update_encounters(delta):
 			mob.hp = int(mob.max_hp/3.0)+1
 			if notice_timer <= 0: notify("Bouclier · Traverse les trois anneaux",2)
 		if mob.hp <= 0:
+			if logbook and mob.get("quest",false): logbook.defeated()
 			award_mob(mob)
 			mob.meter.visible = false
 			if mob.boss:
@@ -1030,6 +1053,7 @@ func update_encounters(delta):
 		var barrier: Node3D = arena_gates[wave]
 		arena_gates.erase(wave)
 		barrier.queue_free()
+		if logbook: logbook.save_route()
 		notify("VAGUE %d TERMINÉE — NIV %d · PASSAGE OUVERT" % [wave,rpg.level],2.5)
 	refresh_combat_hud()
 
@@ -1057,8 +1081,25 @@ func advance_mob(mob: Dictionary, delta: float):
 	var offset: Vector3 = player.position-b.position
 	var flat = Vector3(offset.x,0,offset.z)
 	var distance = flat.length()
+	var quest: bool = mob.get("quest",false)
+	var defend: bool = quest and mob.get("defend",false)
+	var in_zone: bool = not quest or player.position.distance_squared_to(mob.spawn)<=144.0
+	# Cap the advantage of an overleveled party and give underleveled players longer tells.
+	var pressure = clampf((rpg.level-int(mob.level))*.012,-.12,.15)
+	var skill = maxi(0,int(mob.level)+clampi(rpg.level-int(mob.level),-8,12))
 	if not mob.boss:
-		mob.alerted = distance<=mob.detect or (mob.alerted and distance<=mob.detect+4.0) or mob.hp<mob.max_hp
+		if quest:
+			b.floor_snap_length = .48
+			mob.sense_timer = float(mob.get("sense_timer",0.0))-delta
+			if not in_zone:
+				mob.alerted = false
+				mob.sense_timer = 0.0
+			elif mob.sense_timer<=0 or (distance<=4.0 and not mob.alerted):
+				mob.sense_timer = .17+.02*(int(mob.slot)%3)
+				mob.alerted = scout.visible_between(self,b.position,player.position)
+			if not mob.alerted: mob.evade_time = 0.0
+		else:
+			mob.alerted = distance<=mob.detect or (mob.alerted and distance<=mob.detect+4.0) or mob.hp<mob.max_hp
 		mob.tactic = maxf(0,float(mob.tactic)-delta)
 		mob.evade_time = maxf(0.0,float(mob.evade_time)-delta)
 	mob.meter.refresh(camera,int(mob.hp),int(mob.max_hp),distance<(22 if mob.boss else 12))
@@ -1069,6 +1110,17 @@ func advance_mob(mob: Dictionary, delta: float):
 	var pet_flat = Vector3(pet_offset.x,0,pet_offset.z)
 	var pet_in_range = absf(pet_offset.y)<1.3 and pet_flat.length()<=reach
 	var aligned_height = absf(offset.y) < (2.1 if mob.boss else 1.3)
+	var raid: bool = defend and (distance>4.0 or not mob.alerted)
+	var ward: Vector3 = mob.get("ward",mob.spawn)
+	var ward_delta = ward-b.position
+	var ward_flat = Vector3(ward_delta.x,0,ward_delta.z)
+	var ward_close = ward_flat.length()<=reach and absf(ward_delta.y)<1.55
+	var seek_hero: bool = mob.boss or (mob.alerted and not raid)
+	var hero_close: bool = seek_hero and aligned_height and distance<=reach
+	var can_bite: bool = seek_hero and pet_in_range and not mob.boss
+	if hero_close and not mob.boss: hero_close = scout.visible_between(self,b.position,player.position)
+	if can_bite: can_bite = scout.visible_between(self,b.position,scout.body.position)
+	if raid and ward_close: ward_close = scout.visible_between(self,b.position,ward)
 	mob.cooldown = maxf(0.0,float(mob.cooldown)-delta)
 	if not b.is_on_floor():
 		b.velocity.y -= GRAVITY*delta
@@ -1081,18 +1133,24 @@ func advance_mob(mob: Dictionary, delta: float):
 			var strike: Vector3 = mob.strike_direction
 			var connected = distance <= reach and (distance < 0.1 or strike.dot(flat.normalized()) > 0.35)
 			if mob.boss: connected = mob.guardian.impact(self,mob,connected)
-			if aligned_height and connected and invuln <= 0.0:
+			var ward_strike: bool = mob.get("ward_strike",false)
+			if (aligned_height if mob.boss else hero_close) and connected and invuln <= 0.0:
 				score.play(4,-3)
 				hp -= rpg.damage_taken(mob.damage)
 				invuln = 0.45
-			elif not mob.boss and pet_in_range:
+			elif ward_strike and raid and ward_close:
+				if ward_flat.length()<.1 or strike.dot(ward_flat.normalized())>.35:
+					mob.hits = int(mob.get("hits",0))+1
+					score.play(4,-5,-16)
+			elif can_bite and not ward_strike:
 				if pet_flat.length()<.1 or strike.dot(pet_flat.normalized())>.35:
 					hurt_neox(int(mob.damage))
-			mob.cooldown = 1.05 if mob.boss else maxf(.72,1.28-float(mob.level)*.005)
-	elif mob.cooldown <= 0.0 and b.is_on_floor() and ((aligned_height and distance<=reach) or (not mob.boss and mob.alerted and pet_in_range)):
+			mob.cooldown = (1.05 if mob.boss else maxf(.80,1.28-float(mob.level)*.005))-pressure*.48
+	elif mob.cooldown <= 0.0 and b.is_on_floor() and (hero_close or can_bite or (raid and ward_close)):
 		mob.state = "attaque"
-		mob.windup = 0.72 if mob.boss else maxf(.34,.50-float(mob.level)*.0015)
-		var aim = pet_flat if pet_in_range and distance>reach else flat
+		mob.windup = 0.72 if mob.boss else maxf(.34,.50-float(skill)*.0015-pressure*.25)
+		mob.ward_strike = raid
+		var aim = ward_flat if raid else (pet_flat if can_bite and not hero_close else flat)
 		mob.strike_direction = aim.normalized() if aim.length() > 0.1 else Vector3.FORWARD
 		var strike: Vector3 = mob.strike_direction
 		mob.visual.rotation.y = atan2(strike.x,strike.z)
@@ -1103,39 +1161,62 @@ func advance_mob(mob: Dictionary, delta: float):
 		elif enemy_anim != null and enemy_anim.has_animation("attack_melee"):
 			enemy_anim.stop()
 			enemy_anim.play("attack_melee",0.08)
-	elif b.is_on_floor() and mob.cooldown < 0.65 and (distance > reach*0.85 or mob.evade_time>0):
+	elif b.is_on_floor() and mob.cooldown < 0.65 and ((quest and not mob.alerted) or (ward_flat.length() if raid else distance) > reach*.85 or mob.evade_time>0):
 		var bounds: Rect2 = mob.bounds
 		var target = player.position
 		if not mob.boss:
-			if not mob.alerted:
+			if raid:
+				mob.state = "assaut"
+				target = ward
+			elif quest and not mob.alerted:
+				mob.state = "retour"
+				target = mob.spawn
+			elif not mob.alerted:
 				mob.state = "patrouille"
 				mob.patrol_phase += delta*.8
 				target = mob.spawn+Vector3(sin(mob.patrol_phase)*1.8,0,cos(mob.patrol_phase)*1.5)
 			elif mob.evade_time>0:
 				mob.state = "esquive"
 				target = mob.evade_goal
-			elif mob.level>=20 and distance<3.3 and not pending_hit.is_empty() and mob.tactic<=0:
+			elif skill>=20 and distance<3.3 and not pending_hit.is_empty() and mob.tactic<=0:
 				mob.state = "esquive"
 				mob.tactic = 1.8
 				mob.evade_time = .34
 				mob.evade_goal = b.position+flat.normalized().cross(Vector3.UP)*(1.55 if int(mob.slot)%2==0 else -1.55)
 				target = mob.evade_goal
-			elif mob.level>=20 and mob.hp < mob.max_hp*.28 and distance<3.1 and mob.cooldown>.12:
+			elif skill>=20 and mob.hp < mob.max_hp*.28 and distance<3.1 and mob.cooldown>.12:
 				mob.state = "repli"
 				target = b.position-flat.normalized()*2.2
-			elif mob.level>=10 and distance<5.0 and (int(mob.slot)%3)==1:
+			elif skill>=25 and (int(mob.slot)%3)==2 and distance>2.8 and distance<7.0 and player.velocity.length_squared()>4.0:
+				mob.state = "interception"
+				target += Vector3(player.velocity.x,0,player.velocity.z).limit_length(6.0)*.24
+			elif skill>=10 and distance<5.0 and (int(mob.slot)%3)==1:
 				mob.state = "flanc"
 				target += flat.normalized().cross(Vector3.UP)*1.1
 			else:
 				mob.state = "poursuite"
-		target = Vector3(clampf(target.x,bounds.position.x,bounds.end.x),b.position.y,clampf(target.z,bounds.position.y,bounds.end.y))
+		target.y = b.position.y
+		if not quest:
+			target.x = clampf(target.x,bounds.position.x,bounds.end.x)
+			target.z = clampf(target.z,bounds.position.y,bounds.end.y)
 		var movement = target-b.position
 		if movement.length() > 0.12:
-			var step = movement.limit_length(delta*(mob.speed*1.25 if mob.evade_time>0 else (mob.speed if mob.boss or mob.alerted else mob.speed*.48)))
+			var speed: float = mob.speed*(1.0+pressure*.65)
+			if mob.evade_time>0: speed*=1.25
+			elif not mob.boss and not mob.alerted and not raid: speed*=.82 if quest else .48
+			var heading = movement.normalized()
+			if not mob.boss:
+				heading = scout.enemy_heading(self,mob,heading,delta)
+			var step = heading*minf(delta*speed,movement.length())
+			if not quest:
+				step.x = clampf(b.position.x+step.x,bounds.position.x,bounds.end.x)-b.position.x
+				step.z = clampf(b.position.z+step.z,bounds.position.y,bounds.end.y)-b.position.z
 			b.velocity.x = step.x/maxf(delta,0.001)
 			b.velocity.z = step.z/maxf(delta,0.001)
-			mob.visual.rotation.y = atan2(step.x,step.z)
-			play_clip(mob.anim,"run")
+			if step.length_squared()>.000001:
+				mob.visual.rotation.y = atan2(step.x,step.z)
+				play_clip(mob.anim,"run")
+			else: play_clip(mob.anim,"idle")
 		else:
 			play_clip(mob.anim,"idle")
 	else:
@@ -1152,6 +1233,8 @@ func refresh_combat_hud():
 		hud.text = "BOSS %d/%d PV · NIV %d · PHASE %d" % [maxi(int(mobs[0].hp),0),mobs[0].max_hp,mobs[0].level,mobs[0].guardian.phase+1]
 	elif wave in [1,2,3] and not mobs.is_empty():
 		hud.text = "VAGUE %d/3 · ENNEMIS %d" % [wave,mobs.size()]
+	elif logbook and logbook.index<5 and wave==0:
+		hud.text = logbook.guide
 	elif valley and player.position.z>6:
 		hud.text = "RELIQUES %d/3 · ARCHES %d m" % [valley.found,roundi(player.position.z-6)]
 	else:
@@ -1176,6 +1259,11 @@ func finish_chapter():
 	cfg.set_value("progress","unlocked",unlocked)
 	cfg.set_value("fragments",str(chapter),true)
 	cfg.save(SAVE)
+	if logbook:
+		rpg.journeys[str(chapter)] = {"index":5,"ending":true}
+		rpg.regions.erase(str(chapter))
+		controls.set_process_input(false)
+		logbook.action.hide()
 	rpg.save_profile()
 	var root = ui.get_child(0)
 	var panel = PanelContainer.new()
@@ -1190,6 +1278,12 @@ func finish_chapter():
 	panel.add_child(col)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_child(text_label("FRAGMENT RÉCUPÉRÉ",32))
+	if logbook:
+		panel.offset_top = -270
+		panel.offset_bottom = 270
+		var ending = text_label(logbook.story.ending,23)
+		ending.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(ending)
 	col.add_child(text_label(Realm.REWARDS[chapter]+" · %d/3" % realm.collected,23))
 	if chapter < 9:
 		col.add_child(button("MONDE SUIVANT",expedition.bind(chapter+1)))
@@ -1766,6 +1860,9 @@ func build_rpg_profile_content():
 		purchase.disabled = tier>=10 or rpg.credits<cost or (tier>=3 and rpg.cores<1)
 		row.add_child(purchase)
 	col.add_child(text_label("Niv. 0 au départ · Boss 10 à 100",20))
+	for id in rpg.artifacts:
+		var gear_title = preload("res://scripts/chronicles.gd").STORIES[id].gear
+		col.add_child(text_label("%s  ·  %s" % [gear_title,RPG.BONUSES[id%5]],20))
 	if not rpg.last_save_ok: col.add_child(text_label("Sauvegarde indisponible",20))
 	col.add_child(button("RETOUR",close_rpg_profile))
 
