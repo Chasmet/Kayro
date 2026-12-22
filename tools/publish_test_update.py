@@ -66,6 +66,25 @@ def main():
         time.sleep(10)
     else:
         raise RuntimeError("OpenGL validation unavailable")
+    # All candidates retain solid collisions; confirm the road navigation regression
+    # has passed on this exact revision, and refuse superseded builds.
+    for _ in range(90):
+        checks = json.loads(api(API+"/actions/runs?head_sha="+HEAD+"&per_page=20"))
+        matching = [run for run in checks.get("workflow_runs", []) if run["name"]=="Godot validation"]
+        if matching:
+            jobs = json.loads(api(API+"/actions/runs/"+str(matching[0]["id"])+"/jobs"))["jobs"]
+            smoke = next((job for job in jobs if job["name"]=="smoke"), None)
+            if smoke:
+                step = next((s for s in smoke.get("steps",[]) if s["name"]=="Verify that the arrow leads to each settlement and the arena gate"), None)
+                if step and step["status"]=="completed":
+                    if step["conclusion"]!="success":
+                        raise RuntimeError("Road navigation validation failed")
+                    break
+        time.sleep(10)
+    else:
+        raise RuntimeError("Road navigation validation unavailable")
+    if json.loads(api(API+"/git/ref/heads/main"))["object"]["sha"] != HEAD:
+        raise RuntimeError("Refusing to publish an obsolete commit")
     live_tag = json.loads(api(API+"/releases/latest"))["tag_name"]
     if live_tag not in [BASE_TAG, TAG]:
         raise RuntimeError("Unexpected release, refusing to overwrite newer version")

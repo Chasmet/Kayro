@@ -3,11 +3,32 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+concurrency:
+  group: kayro-android-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
   actions: read
 jobs:
+  cancel_superseded:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const {owner,repo}=context.repo;
+            const candidate=await github.rest.git.getRef({owner,repo,ref:'heads/main'});
+            if(candidate.data.object.sha!==context.sha) return;
+            // Cancel only the obsolete 0.1.26 candidate that predates road clearance.
+            const run=await github.rest.actions.getWorkflowRun({owner,repo,run_id:51108086785});
+            if(run.data.head_sha==='415e4b87f14ffff6aa3fb4a9c9276084211de28a' && run.data.status!=='completed'){
+              await github.rest.actions.cancelWorkflowRun({owner,repo,run_id:run.data.id});
+            }
   apk:
+    needs: cancel_superseded
     runs-on: ubuntu-latest
     container: barichello/godot-ci:4.3
     steps:

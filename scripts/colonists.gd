@@ -38,10 +38,12 @@ func setup(g,v):
 		for i in range(3,int(v.length/48)-1):
 			var z=i*48.+side*5
 			var x=v.path_x(z,side)
-			var p=v.point(x+side*2.,z)
+			var p=v.point(x+side*3.4,z)
 			if p.y<-.3 or absf(z-v.span)<9: continue
 			if i%2==0 or v.c==1: people.append(p)
-			if i%3!=0 or v.c==1: wild.append(v.point(x-side*1.35,z+6))
+			if i%3!=0 or v.c==1: wild.append(v.point(v.path_x(z+6,side)+side*3.8,z+6))
+	people = road_safe_homes(v,people)
+	wild = road_safe_homes(v,wild)
 	var model = preload("res://scripts/pioneer.gd")
 	var count=5 if v.eco else 8
 	for index in range(count):
@@ -87,6 +89,30 @@ func setup(g,v):
 			cover.visibility_range_end=35 if v.eco else 50
 			cover.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	update(g,v,.016)
+
+# Keep homes clear of the two trails, the central ford and quest junctions.
+# Bodies remain solid, but the main routes do not become static barricades.
+func road_spacing(v,p):
+	return minf(absf(p.x),minf(v.distance_path(p.x,p.z),v.crossroads(p.x,p.z)))
+
+func road_safe_homes(v,points):
+	var result=[]
+	for p in points:
+		if road_spacing(v,p)>=2.8:
+			result.append(p)
+			continue
+		var found=false
+		for radius in [3.2,4.8,6.4]:
+			for i in range(8):
+				var t=p+Vector3(cos(i*TAU/8),0,sin(i*TAU/8))*radius
+				if road_spacing(v,t)<2.8 or absf(t.x)>v.bounds_x-4: continue
+				t.y=v.height(t.x,t.z)
+				if t.y<-.3 or absf(t.y-p.y)>1.1: continue
+				result.append(t)
+				found=true
+				break
+			if found: break
+	return result
 
 func spawn(body,i,human):
 	var a={"node":body,"id":i,"human":human,"anim":null,"artist":null,"home":Vector3.ZERO,"anchor":-1,"phase":i*2.8,"clock":0.0}
@@ -263,6 +289,8 @@ func advance(a,g,v,dt):
 		var old_distance=Vector2(p.x-hero.x,p.z-hero.z).length_squared()
 		if absf(hero.y-p.y)<1.7 and separation<pow(a.radius+(.9 if g.car_mode!="" else .32),2) and separation<old_distance: continue
 		if dest.distance_squared_to(a.home)>limit*limit: continue
+		var lane=road_spacing(v,dest)
+		if lane<1.6+a.radius and lane<road_spacing(v,p): continue
 		var blocked=false
 		for hub in v.sites:
 			if dest.distance_squared_to(hub)<2.9 and dest.distance_squared_to(hub)<p.distance_squared_to(hub):
