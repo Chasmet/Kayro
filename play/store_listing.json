@@ -1,0 +1,44 @@
+{
+  "app_type": "game",
+  "category_proposed": "Adventure",
+  "app_price": "FREE",
+  "delivery": "Google Play countries supported",
+  "full_unlock": {"product_id":"kayro_full_unlock","type":"one_time_non_consumable","base_price_fr_eur":"1.19","price_source":"Google Play"},
+  "listings": {
+    "fr-FR": {
+      "title": "KAYRO : Fragments de l'Infini",
+      "short": "Explore dix mondes, combats des gardiens et découvre le mystère de l'Infini.",
+      "full": "Accompagne Kayro et son compagnon Néox dans une aventure d'action et d'exploration en 3D. Parcours des mondes du système solaire, rencontre leurs habitants, accomplis des quêtes, affronte les gardiens et améliore tes capacités.\n\nLe premier chapitre est gratuit. Un achat unique permet de déverrouiller les neuf chapitres suivants. Aucun abonnement. Les prix sont affichés par Google Play dans ta devise.\n\nDécouvre des dialogues et des sous-titres dans sept langues, une aventure solo hors connexion après validation de l'achat et des duels en Wi-Fi local."
+    },
+    "en-US": {
+      "title": "KAYRO: Fragments of Infinity",
+      "short": "Explore ten worlds, battle guardians and uncover the mystery of Infinity.",
+      "full": "Join Kayro and his companion Néox in a 3D action and exploration adventure. Travel through worlds of the solar system, meet their inhabitants, complete quests, fight guardians and improve your abilities.\n\nThe first chapter is free. A one-time purchase unlocks the next nine chapters. No subscription. Google Play displays prices in your local currency.\n\nDiscover dialogue and subtitles in seven languages, offline solo play after purchase verification, and local Wi-Fi duels."
+    },
+    "es-ES": {
+      "title": "KAYRO: Fragmentos del Infinito",
+      "short": "Explora diez mundos, vence guardianes y descubre el misterio del Infinito.",
+      "full": "Acompaña a Kayro y a su compañero Néox en una aventura de acción y exploración en 3D. Recorre mundos del sistema solar, conoce a sus habitantes, completa misiones, lucha contra guardianes y mejora tus habilidades.\n\nEl primer capítulo es gratuito. Una compra única desbloquea los nueve capítulos siguientes. Sin suscripción. Google Play muestra los precios en tu moneda local.\n\nDescubre diálogos y subtítulos en siete idiomas, modo individual sin conexión tras verificar la compra y duelos por Wi-Fi local."
+    },
+    "ja-JP": {
+      "title": "KAYRO：無限のかけら",
+      "short": "10の世界を冒険し、守護者と戦って無限の謎を解き明かそう。",
+      "full": "ケイロと相棒ネオックスとともに、3Dアクション探索の冒険へ。太陽系の世界を旅し、住民と出会い、クエストを進め、守護者と戦い、能力を強化しよう。\n\n第1章は無料。1回の購入で残り9章を解放できます。サブスクリプションはありません。価格はGoogle Playで現地通貨にて表示されます。\n\n7言語の会話と字幕、購入確認後のオフラインソロプレイ、ローカルWi-Fi対戦を楽しめます。"
+    },
+    "zh-CN": {
+      "title": "KAYRO：无限碎片",
+      "short": "探索十个世界，挑战守护者，揭开无限之谜。",
+      "full": "与凯罗和伙伴尼奥克斯一起踏上3D动作探索冒险。游历太阳系中的世界，结识居民，完成任务，挑战守护者并提升能力。\n\n第一章免费。一次购买即可解锁之后的九章，无需订阅。价格由 Google Play 以当地货币显示。\n\n体验七种语言的对话与字幕、购买验证后的离线单人模式，以及本地 Wi-Fi 对战。"
+    },
+    "ar": {
+      "title": "KAYRO: شظايا اللانهاية",
+      "short": "استكشف عشرة عوالم، واجه الحراس واكشف سر اللانهاية.",
+      "full": "انضم إلى كايرو ورفيقه نيوكس في مغامرة ثلاثية الأبعاد تجمع الحركة والاستكشاف. سافر عبر عوالم النظام الشمسي، والتقِ بالسكان، وأكمل المهام، وواجه الحراس وطوّر قدراتك.\n\nالفصل الأول مجاني. تتيح عملية شراء واحدة فتح الفصول التسعة التالية. لا يوجد اشتراك. يعرض Google Play السعر بعملتك المحلية.\n\nاستمتع بالحوارات والترجمة بسبع لغات، واللعب الفردي دون اتصال بعد التحقق من الشراء، والمبارزات عبر شبكة Wi-Fi محلية."
+    },
+    "ko-KR": {
+      "title": "KAYRO: 무한의 조각",
+      "short": "열 개의 세계를 탐험하고 수호자와 싸워 무한의 비밀을 밝혀 보세요.",
+      "full": "카이로와 동료 네옥스와 함께 3D 액션 탐험 모험을 떠나세요. 태양계의 세계를 여행하며 주민을 만나고, 임무를 완수하고, 수호자와 싸우며 능력을 강화하세요.\n\n첫 번째 챕터는 무료입니다. 한 번의 구매로 나머지 아홉 챕터를 잠금 해제할 수 있습니다. 구독은 없습니다. 가격은 Google Play에서 현지 통화로 표시됩니다.\n\n7개 언어의 대화와 자막, 구매 검증 후 오프라인 싱글 플레이, 로컬 Wi-Fi 대결을 즐겨 보세요."
+    }
+  }
+}

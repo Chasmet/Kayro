@@ -1,0 +1,154 @@
+name: KAYRO commercial Android App Bundle
+on:
+  push:
+    branches: [play-international]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kayro-play-aab
+  cancel-in-progress: true
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.config.outputs.ready }}
+    steps:
+      - name: Verify the distinct Play signing and receipt configuration
+        id: config
+        shell: bash
+        env:
+          JKS: ${{ secrets.KAYRO_PLAY_UPLOAD_JKS_B64 }}
+          KEY_USER: ${{ secrets.KAYRO_PLAY_UPLOAD_ALIAS }}
+          KEY_PASS: ${{ secrets.KAYRO_PLAY_UPLOAD_PASSWORD }}
+          BILLING_KEY: ${{ secrets.KAYRO_PLAY_BILLING_PUBLIC_KEY_PEM }}
+        run: |
+          set -eu
+          if [[ -z "$JKS" || -z "$KEY_USER" || -z "$KEY_PASS" || -z "$BILLING_KEY" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::BLOCKED — missing one or more dedicated Google Play signing / verification secrets."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+  bundle:
+    if: needs.preflight.outputs.ready == 'true' && github.ref == 'refs/heads/play-international'
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/github-script@v7
+        with:
+          script: await require(process.env.GITHUB_WORKSPACE + '/tools/unpack.cjs')()
+      - name: Unpack models and generate offline voices
+        shell: bash
+        run: |
+          set -eo pipefail
+          sh tools/prepare.sh
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
+          python3 tools/voice_catalog.py --check
+          python3 tools/generate_voices.py --jobs 4
+          python3 tools/generate_voices.py --check-only
+      - name: Install pinned Godot 4.7 and the Android 36 SDK
+        shell: bash
+        run: |
+          set -eo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_linux.x86_64.zip -o godot.zip
+          echo '0b1a6c54c2c619c12e169fe9241edda4b81080b519451cec2984bf0d2c6cb73c  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.7-stable_linux.x86_64 godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz -o templates.tpz
+          echo '9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec  templates.tpz' | sha256sum -c
+          unzip -q templates.tpz 'templates/android*' 'templates/version.txt'
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          mv templates "$HOME/.local/share/godot/export_templates/4.7.stable"
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865" "cmake;3.22.1"
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          SETTINGS
+      - name: Install verified official Godot Play Billing plugin (Billing 9.1.0)
+        shell: bash
+        run: |
+          set -eo pipefail
+          curl -fsSL --retry 3 https://github.com/godot-sdk-integrations/godot-google-play-billing/releases/download/3.3.0/godot-google-play-billing.zip -o "$RUNNER_TEMP/billing.zip"
+          echo "20d75623d6f337f08d8283c83098b73678d5f575e39247af5a8eb80588b18568  $RUNNER_TEMP/billing.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/billing.zip" -d "$RUNNER_TEMP/billing"
+          cfg=$(find "$RUNNER_TEMP/billing" -type f -path '*/GodotGooglePlayBilling/plugin.cfg' -print -quit)
+          test -n "$cfg"
+          mkdir -p addons
+          cp -a "$(dirname "$cfg")" addons/
+          printf '\n[editor_plugins]\nenabled=PackedStringArray("res://addons/GodotGooglePlayBilling/plugin.cfg")\n' >> project.godot
+      - name: Import and verify public build under the upgraded engine
+        shell: bash
+        run: |
+          set -eo pipefail
+          godot --headless --editor --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          ! grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"
+          for test in localization_smoke play_store_smoke voice_smoke surface_update; do
+            XDG_DATA_HOME="$(mktemp -d)" KAYRO_VOICE_BANK=yes timeout 180 godot --headless --path . --script tests/$test.gd 2>&1 | tee "$RUNNER_TEMP/$test.log"
+            ! grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/$test.log"
+          done
+          grep -q KAYRO_PLAY_BILLING_OK "$RUNNER_TEMP/play_store_smoke.log"
+          grep -q KAYRO_LOCALIZATION_OK "$RUNNER_TEMP/localization_smoke.log"
+          grep -q KAYRO_VOICE_SMOKE_OK "$RUNNER_TEMP/voice_smoke.log"
+          grep -q KAYRO_SURFACE_OK "$RUNNER_TEMP/surface_update.log"
+      - name: Sign release AAB with dedicated upload key
+        env:
+          JKS: ${{ secrets.KAYRO_PLAY_UPLOAD_JKS_B64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.KAYRO_PLAY_UPLOAD_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.KAYRO_PLAY_UPLOAD_PASSWORD }}
+          BILLING_KEY: ${{ secrets.KAYRO_PLAY_BILLING_PUBLIC_KEY_PEM }}
+        shell: bash
+        run: |
+          set -eo pipefail
+          umask 077
+          mkdir -p play build
+          keyfile="$RUNNER_TEMP/kayro-play-upload.jks"
+          trap 'rm -f "$keyfile" play/billing_public_key.pem' EXIT
+          printf '%s' "$JKS" | base64 -d > "$keyfile"
+          printf '%s\n' "$BILLING_KEY" > play/billing_public_key.pem
+          openssl pkey -pubin -in play/billing_public_key.pem -noout
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$keyfile"
+          godot --headless --path . --install-android-build-template --export-release "Android Play candidate" build/KAYRO-Play.aab
+          test -s build/KAYRO-Play.aab
+          jarsigner -verify build/KAYRO-Play.aab | tee "$RUNNER_TEMP/signature.log"
+          grep -q "jar verified" "$RUNNER_TEMP/signature.log"
+          keytool -printcert -jarfile build/KAYRO-Play.aab > "$RUNNER_TEMP/certificate.txt"
+          ! grep -qi "CN=Android Debug" "$RUNNER_TEMP/certificate.txt"
+      - name: Validate package, target SDK, billing permission and AAB size
+        shell: bash
+        run: |
+          set -eo pipefail
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$RUNNER_TEMP/bundletool.jar"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle=build/KAYRO-Play.aab
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle=build/KAYRO-Play.aab --module=base > "$RUNNER_TEMP/manifest.xml"
+          python3 - "$RUNNER_TEMP/manifest.xml" <<'PY'
+          import sys,xml.etree.ElementTree as ET
+          root=ET.parse(sys.argv[1]).getroot()
+          ns='{http://schemas.android.com/apk/res/android}'
+          assert root.attrib['package']=='com.sync30.kayro.play'
+          assert root.find('uses-sdk').attrib[ns+'targetSdkVersion']=='36'
+          assert root.find('application').attrib.get(ns+'debuggable','false')!='true'
+          assert 'com.android.vending.BILLING' in [p.attrib.get(ns+'name') for p in root.findall('uses-permission')]
+          PY
+          sha256sum build/KAYRO-Play.aab > build/KAYRO-Play.aab.sha256
+          du -h build/KAYRO-Play.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KAYRO-Play-signed-candidate
+          path: |
+            build/KAYRO-Play.aab
+            build/KAYRO-Play.aab.sha256
+          if-no-files-found: error

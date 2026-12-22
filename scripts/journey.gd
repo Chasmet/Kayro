@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Locale = preload("res://scripts/localization.gd")
+
 const BOOK = preload("res://scripts/chronicles.gd")
 var places: Array
 const COUNTS = {"collect":3,"rescue":2,"guard":3,"hunt":3,"signal":3,"explore":2,"escort":2}
@@ -10,6 +12,7 @@ const MINT = Color("72f5d6")
 var navigator = preload("res://scripts/navigation.gd").new()
 var earned = false
 var greets = false
+var voiced_greeting = false
 var g
 var story: Dictionary
 var index = 0
@@ -75,7 +78,7 @@ func setup(game):
 	refresh_navigation()
 	if index<5 and not started:
 		g.notify(current().npc+" t’attend. Approche-toi à pied pour lui parler.",4)
-	elif index<5: g.notify("Mission reprise   ·   "+current().name,3)
+	elif index<5: g.notify("Mission reprise   ·   "+Locale.t(current().name),3)
 
 # Track relic IDs rather than their collection order. A lost fight restarts its wave.
 func save_route():
@@ -140,6 +143,7 @@ func rebuild():
 		group.hide()
 		group.queue_free()
 	greets = false
+	voiced_greeting = false
 	markers.clear()
 	action.hide()
 	near_item = -1
@@ -324,6 +328,7 @@ func interact():
 	else:
 		save()
 		refresh_navigation()
+		if q.kind=="escort": g.voice.ambient("escort",q.npc)
 
 func nearest():
 	var id = -1
@@ -364,6 +369,7 @@ func tick(dt):
 					rebuild()
 					refresh_navigation()
 					g.notify("Protection rompue • Reparle à "+q.npc,4)
+					g.voice.ambient("danger",q.npc)
 					return
 				save()
 	if started and step>=COUNTS[q.kind]:
@@ -374,6 +380,8 @@ func tick(dt):
 		var face = p-npc.global_position
 		face.y=0
 		if face.length()>.02: npc.rotation.y = atan2(face.x,face.z)
+		if not started and not voiced_greeting and dist<5.5 and g.car_mode=="":
+			if g.voice.ambient("greet_0",q.npc): voiced_greeting = true
 		if not started and not greets and dist<19.0 and q.kind!="rescue":
 			g.play_first_clip(npc_anim,["wave","look"])
 			greets=true
@@ -495,7 +503,7 @@ func refresh_navigation():
 	var q = current()
 	var dist = p.distance_to(hub)
 	if npc_anim: npc_anim.active = dist<58
-	var title = "%d/5   ·   %s" % [index+1,q.name]
+	var title = "%d/5   ·   %s" % [index+1,Locale.t(q.name)]
 	var walking = g.car_mode==""
 	if not started:
 		var order = "Parle à "+q.npc+"  ·  "+places[index]
@@ -537,6 +545,8 @@ func refresh_navigation():
 func paragraph(parent,words,size,color=Color("e3eaf5")):
 	var line = g.text_label(words,size)
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	line.language = g.voice.language
+	line.text_direction = Control.TEXT_DIRECTION_AUTO
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	line.modulate = color
 	line.add_theme_constant_override("outline_size",0)
@@ -551,8 +561,32 @@ func reward_text(i,just_finished=false):
 	if i==4: text+="\n+1 noyau   ·   "+story.gear+"   ·   "+g.RPG.BONUSES[g.chapter%5]
 	return text
 
+func voice_key(number: int,field: String) -> String:
+	return g.voice.story_key(g.chapter,number,field)
+
+func spoken(number: int,field: String,fallback: String) -> String:
+	return g.voice.text(voice_key(number,field),fallback)
+
+func page_voice_keys(mode: String) -> Array:
+	if mode=="brief":
+		var keys = []
+		if index==0: keys.append(voice_key(-1,"intro"))
+		keys.append(voice_key(index,"line"))
+		keys.append(voice_key(index,"reply"))
+		return keys
+	if mode=="reward" and index>0:
+		return [voice_key(index-1,"done")]
+	if mode=="journal":
+		if index>=5 and g.rpg.journey(g.chapter).ending:
+			return [voice_key(-1,"ending")]
+		if index<5 and started:
+			return [voice_key(index,"line"),voice_key(index,"reply")]
+		return [voice_key(-1,"intro")]
+	return []
+
 func show_page(mode):
 	if is_instance_valid(overlay) or not g.active: return
+	g.voice.stop()
 	g.active=false
 	g.move_touch=Vector2.ZERO
 	g.sprinting=false
@@ -583,7 +617,7 @@ func show_page(mode):
 	scroll.add_child(col)
 	if mode=="journal":
 		paragraph(col,story.title,38,GOLD)
-		paragraph(col,story.intro,24)
+		paragraph(col,spoken(-1,"intro",story.intro),24)
 		var chart = route_map.new()
 		chart.custom_minimum_size = Vector2(0,270)
 		chart.valley=g.valley
@@ -604,46 +638,59 @@ func show_page(mode):
 			var entry = story.quests[i]
 			col.add_child(HSeparator.new())
 			var state = "ACCOMPLIE" if i<index else ("EN COURS" if started else "À REJOINDRE") if i==index else "À VENIR"
-			paragraph(col,"%02d   %s   ·   %s" % [i+1,places[i].to_upper(),state],19,MINT if i<index else GOLD if i==index else Color("94a8c0"))
+			paragraph(col,"%02d   %s   ·   %s" % [i+1,places[i].to_upper(),Locale.t(state)],19,MINT if i<index else GOLD if i==index else Color("94a8c0"))
 			paragraph(col,entry.name,27)
 			if i==index:
 				if started:
-					paragraph(col,entry.npc+" — "+entry.line,22)
+					paragraph(col,entry.npc+" — "+spoken(i,"line",entry.line),22)
 					paragraph(col,instruction()+"   (%d/%d)" % [step,COUNTS[entry.kind]],24,MINT)
 				else:
 					paragraph(col,"Rejoins "+entry.npc+" à pied et touche Dialoguer.",22)
 				paragraph(col,reward_text(i),21,GOLD)
 			elif i<index:
-				paragraph(col,entry.npc+" — "+entry.done,21)
+				paragraph(col,entry.npc+" — "+spoken(i,"done",entry.done),21)
 		if index==5:
 			paragraph(col,"Arènes ouvertes   ·   "+g.CHAPTERS[g.chapter][4]+"   ·   Niveau "+str(g.rpg.enemy_stats(g.chapter,4,0,true).level),23,MINT)
-			if g.rpg.journey(g.chapter).ending: paragraph(col,story.ending,22)
+			if g.rpg.journey(g.chapter).ending: paragraph(col,spoken(-1,"ending",story.ending),22)
 		paragraph(col,"Caches secrètes   ·   %d/3" % g.valley.found,21,GOLD)
 	else:
 		var number = index-1 if mode=="reward" else index
 		var q = story.quests[number]
 		paragraph(col,q.name,40,GOLD)
-		if mode=="brief" and not index: paragraph(col,story.intro,24)
+		if mode=="brief" and not index: paragraph(col,spoken(-1,"intro",story.intro),24)
 		col.add_child(HSeparator.new())
 		paragraph(col,q.npc.to_upper()+"    /    "+places[number],23,MINT)
 		if mode=="reward":
-			paragraph(col,q.done,30)
+			paragraph(col,spoken(number,"done",q.done),30)
 			paragraph(col,"MISSION ACCOMPLIE",22,MINT)
 			paragraph(col,reward_text(number,true),25,GOLD)
 			paragraph(col,"Prochaine étape • "+(places[index]+" · "+current().npc if index<5 else "Le sceau est ouvert. Rejoins les arènes."),24)
 		else:
-			paragraph(col,q.line,28)
+			paragraph(col,spoken(number,"line",q.line),28)
 			paragraph(col,"KAYRO",22,GOLD)
-			paragraph(col,q.reply,26)
+			paragraph(col,spoken(number,"reply",q.reply),26)
 			col.add_child(HSeparator.new())
 			paragraph(col,instruction(),25,MINT)
 			paragraph(col,reward_text(number),22,GOLD)
 	if not g.rpg.last_save_ok: paragraph(outer,"Sauvegarde impossible • progression en mémoire",21,GOLD)
+	var buttons = HBoxContainer.new()
+	outer.add_child(buttons)
+	var replay = g.button("RÉÉCOUTER",func(): g.voice.play_keys(page_voice_keys(mode)))
+	replay.name = "ReplayDialogue"
+	replay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	replay.add_theme_font_size_override("font_size",23)
+	buttons.add_child(replay)
+	var cut = g.button("COUPER LA VOIX",g.voice.stop)
+	cut.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cut.add_theme_font_size_override("font_size",23)
+	buttons.add_child(cut)
+	if mode!="journal": g.voice.play_keys(page_voice_keys(mode))
 	if mode=="brief": outer.add_child(g.button("COMMENCER",begin))
 	outer.add_child(g.button("FERMER" if mode=="brief" else "REPRENDRE",close_page))
 
 func close_page():
 	if not is_instance_valid(overlay): return
+	g.voice.stop()
 	overlay.queue_free()
 	overlay=null
 	g.controls.clear_held_input()
