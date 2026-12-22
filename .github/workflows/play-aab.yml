@@ -54,6 +54,10 @@ jobs:
           python3 tools/voice_catalog.py --check
           python3 tools/generate_voices.py --jobs 4
           python3 tools/generate_voices.py --check-only
+      - name: Install Android command-line tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
       - name: Install pinned Godot 4.7 and the Android 36 SDK
         shell: bash
         run: |
@@ -69,7 +73,9 @@ jobs:
           unzip -q templates.tpz 'templates/android*' 'templates/version.txt'
           mkdir -p "$HOME/.local/share/godot/export_templates"
           mv templates "$HOME/.local/share/godot/export_templates/4.7.stable"
-          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865" "cmake;3.22.1"
+          test -n "$ANDROID_HOME"
+          command -v sdkmanager
+          sdkmanager --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865" "cmake;3.22.1"
           mkdir -p "$HOME/.config/godot"
           cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
           [gd_resource type="EditorSettings" format=3]
