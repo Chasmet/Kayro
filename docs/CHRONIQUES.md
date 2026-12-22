@@ -1,13 +1,13 @@
-# KAYRO 0.1.18 • Les Chroniques de l’Aurore
+# KAYRO 0.1.19 • Les dix planètes
 
 À minuit, Noxara perd une minute. Le courrier d’un paquebot disparu arrive encore chaud. Kayro et Néox remontent la piste à travers dix mondes pour découvrir à qui profitent toutes ces minutes volées.
 
 ## Commencer
 
-1. Depuis **Jouer** ou **Chapitres**, rejoins le village. La flèche sous le titre tient compte de la rotation de ta caméra. La distance indique le prochain repère à vol d’oiseau.
+1. Depuis **Jouer** ou **Chapitres**, rejoins le premier quartier (Le Chantier sur Noxara). La flèche sous le titre tient compte de la rotation de ta caméra. La distance indique le prochain repère à vol d’oiseau.
 2. Approche-toi à pied de la silhouette du village. Touche **Dialoguer** puis **Commencer**. Le journal reste accessible pendant les combats et met le jeu en pause.
 3. Ouvre **Journal** pour voir les deux pistes, les embranchements, Kayro, le véhicule et les cinq lieux de mission. La carte schématique se lit de gauche à droite. Les caches restent secrètes.
-4. Le village, la forêt, la grotte, les ruines puis le sanctuaire alimentent chacun une barre du sceau. Termine les cinq missions pour ouvrir le passage. Le détour par les trois caches est facultatif.
+4. Les cinq quartiers indiqués sur ta carte alimentent chacun une barre du sceau. Termine les cinq missions pour ouvrir le passage. Le détour par les trois caches est facultatif.
 5. Les trois vagues et le gardien conservent leurs arènes. Après le combat, passe le portail pour lire la fin du chapitre et ouvrir le suivant.
 
 Sur clavier, J ouvre le journal et G déclenche l’interaction. V alterne les caméras. Sur l’écran tactile, glisse au centre pour regarder autour de toi. Sur les appareils en difficulté, active **Mode léger** dans les réglages.
@@ -32,15 +32,15 @@ La sauvegarde locale reprend au dernier site atteint pour la mission en cours ou
 
 | Monde | Étendue de la vallée | Gardien | Équipement | Bonus permanent |
 |---|---:|---|---|---|
-| Noxara | 450 m | Colosse de fer · niv. 10 | Brassard de la poste orbitale | +2 force |
-| Sylvaris | 534 m | Thornyx · niv. 20 | Semelles de sève | +4 % défense |
-| Kharzon | 496 m | Neonix · niv. 30 | Visière des cadraniers | +15 PV |
-| Néopolis | 480 m | Fenryx · niv. 40 | Gants à fibre ionique | +10 endurance |
-| Abyssia | 538 m | Leviathor · niv. 50 | Plastron des marées | +3 dégâts de Néox |
-| Cryon | 564 m | Malakar · niv. 60 | Manteau des longues nuits | +2 force |
-| Ignaros | 510 m | Zarkhos · niv. 70 | Cotte de verre vivant | +4 % défense |
-| Astralis | 570 m | Vorthex · niv. 80 | Bottes de dérive | +15 PV |
-| Oméga | 526 m | Ignaroth · niv. 90 | Écu des mutins | +10 endurance |
-| L'Infini | 600 m | Varkhan · niv. 100 | Cœur de l’équipage | +3 dégâts de Néox |
+| Noxara · Le chantier des épaves | 650 m | Colosse de fer · niv. 10 | Brassard de la poste orbitale | +2 force |
+| Sylvaris · Les cimes suspendues | 790 m | Thornyx · niv. 20 | Semelles de sève | +4 % défense |
+| Kharzon · Les dunes des deux soleils | 760 m | Neonix · niv. 30 | Visière des cadraniers | +15 PV |
+| Néopolis · La cité verticale | 710 m | Fenryx · niv. 40 | Gants à fibre ionique | +10 endurance |
+| Abyssia · Les récifs de nacre | 840 m | Leviathor · niv. 50 | Plastron des marées | +3 dégâts de Néox |
+| Cryon · Les fjords bleus | 780 m | Malakar · niv. 60 | Manteau des longues nuits | +2 force |
+| Ignaros · Le cratère des forges | 730 m | Zarkhos · niv. 70 | Cotte de verre vivant | +4 % défense |
+| Astralis · Les îles en apesanteur | 860 m | Vorthex · niv. 80 | Bottes de dérive | +15 PV |
+| Oméga · La citadelle de fer | 810 m | Ignaroth · niv. 90 | Écu des mutins | +10 endurance |
+| L'Infini · Le palais du vide | 940 m | Varkhan · niv. 100 | Cœur de l’équipage | +3 dégâts de Néox |
 
 Les longueurs sont les dimensions longitudinales du terrain. Le chemin parcouru dépend des choix du joueur. Les personnages secondaires sont représentés par des projections animées à partir du modèle de Kayro. Les équipements apparaissent dans le profil et modifient les statistiques. Ils ne changent pas le costume 3D.

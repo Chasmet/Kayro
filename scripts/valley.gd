@@ -20,7 +20,11 @@ var leviathan
 var eco = false
 var wind_timer = 0.0
 var step_distance = 0.0
+const Atlas = preload("res://scripts/atlas.gd")
 var bounds_x = 56
+var span = 0.0
+var flooded = false
+var ocean = false
 const CLIMATES = ["89965a","678848","d4b37b","6d866f","72a897","96adaf","a77a57","778583","686a63","8d749f"]
 const ZONES = ["Vallon des épaves","Bois des lucioles","Col des stèles","Corniche orbitale","Rives du sanctuaire","Passe du givre","Caldeira rouge","Crêtes suspendues","Avant-poste","Vallée des échos"]
 
@@ -40,27 +44,39 @@ func mineral(id):
 
 func init(g):
 	c = g.chapter
-	length = [450,534,496,480,538,564,510,570,526,600][c]
+	length = Atlas.LENGTH[c]
+	bounds_x = Atlas.WIDTH[c]
+	span = length*Atlas.HUBS[c][2]
+	flooded = c in [1,4,5,6,7,9]
+	ocean = c in [4,6,7,9]
+	g.pitch = -.035
 	eco = g.economy
 	rng.seed = 7381+c*345
 	height_noise.seed = 311+c
 	height_noise.frequency = .038
 	height_noise.fractal_octaves = 4
 	var side = 1 if c%2==0 else -1
-	for marker in [Vector2(0,.92),Vector2(side*33,.733),Vector2(-side*35,.49),Vector2(side*34,.28),Vector2(0,.073)]:
-		var z = marker.y*length
-		sites.append(Vector3(marker.x,bed(z),z))
+	for id in range(5):
+		var z = Atlas.HUBS[c][id]*length
+		var x = [0,side*33,-side*35,side*34,0][id]
+		sites.append(Vector3(x,bed(z),z))
 	root = Node3D.new()
 	g.world.add_child(root)
-	var dirt = "coast_sand_rocks_02" if c in [2,4,5] else "rocky_terrain_02"
+	var mats = Atlas.MATERIALS[c]
+	var dirt = mats[0]
+	var street = mats[1]
 	ground = ShaderMaterial.new()
 	ground.shader = preload("res://scripts/valley.gdshader")
-	for a in [["dirt",dirt,"diff"],["stone","rocks_ground_01","diff"],["relief",dirt,"nor_gl"],["rock_relief","rocks_ground_01","nor_gl"],["rough",dirt,"rough"]]:
+	for a in [["dirt",dirt,"diff"],["stone",street,"diff"],["relief",dirt,"nor_gl"],["rock_relief",street,"nor_gl"],["rough",dirt,"rough"],["road_rough",street,"rough"]]:
 		ground.set_shader_parameter(a[0],texture(a[1],a[2]))
-	ground.set_shader_parameter("tint",Color(CLIMATES[c]).lightened(.2))
+	ground.set_shader_parameter("tint",Color(CLIMATES[c]).lightened(.64))
+	ground.set_shader_parameter("planet",c)
+	ground.set_shader_parameter("accent",g.CHAPTERS[c][2])
+	g.realm.surface.set_shader_parameter("paving",texture(street,"diff"))
+	g.realm.surface.set_shader_parameter("detailed",true)
 	ground.set_shader_parameter("snow",.62 if c==5 else 0.0)
-	stone = mineral("rock_wall_02")
-	wall = mineral("mossy_brick")
+	stone = mineral(mats[2])
+	wall = mineral(mats[3])
 	var env = g.world.find_children("*","WorldEnvironment",false,false)[0].environment
 	var sky = ShaderMaterial.new()
 	sky.shader = preload("res://scripts/sky.gdshader")
@@ -86,6 +102,7 @@ func init(g):
 	g.get_viewport().scaling_3d_scale = .65 if eco else .89
 	env.fog_light_color = Color("c2d5dd").lerp(g.CHAPTERS[c][2],.16)
 	g.camera.far = 370
+	preload("res://scripts/atmosphere.gd").new().apply(g,env,sky)
 	build_land(g)
 	decorate(g)
 	for i in range(3):
@@ -107,13 +124,13 @@ func init(g):
 	if not is_instance_valid(g.car): g.build_test_car(g.CHAPTERS[c][2])
 	g.car.position = g.car_spawn
 	g.update_camera(1)
-	g.notify(ZONES[c]+" · 3 caches à découvrir",5)
+	g.notify(Atlas.TITLES[c]+" · 3 caches à découvrir",5)
 
 func site(id: int) -> Vector3:
 	return sites[id]
 
 func bed(z: float) -> float:
-	return sin(z/length*TAU*1.6+c)*2.1+2.9+1.35*sin(z*.043)
+	return Atlas.bed(c,z,length)
 
 # Connect hidden relic alcoves and settlements to the two continuous trails.
 func crossroads(x: float,z: float) -> float:
@@ -130,35 +147,48 @@ func crossroads(x: float,z: float) -> float:
 		if off>6 and off<42: d = minf(d,absf(z-mid))
 	return d
 
-func split(z: float):
-	return smoothstep(.08,.38,z/length)*(1.0-smoothstep(.61,.91,z/length))
-
 func path_x(z,side):
-	return split(z)*(side*(17+3.3*sin(z*.049+c)) + 2.3*sin(z*.08+c))
+	var x = Atlas.path(c,z,length,side)
+	var village = sites[0].z
+	var shrine = sites[4].z
+	var taper = smoothstep(13,54,minf(absf(z-village),absf(z-shrine)))
+	var near_hub = minf(absf(z-sites[1].z),minf(absf(z-span),absf(z-sites[3].z)))
+	var margin = 14.0+10.0*smoothstep(14,41,near_hub)
+	return clampf(x,-margin,margin)*taper
 
 func distance_path(x,z):
 	return minf(absf(x-path_x(z,-1)),absf(x-path_x(z,1)))
 
 func height(x: float,z: float):
-	var t = z/length
-	var hill = smoothstep(7,29,z)*(1.0-smoothstep(length-28,length-15,z))
-	var away = smoothstep(3,20,distance_path(x,z))*smoothstep(2,7,absf(x))*smoothstep(4,17,crossroads(x,z))
-	var lake = (1.0-smoothstep(2,8,absf(x)))*smoothstep(.31,.43,t)*(1.0-smoothstep(.55,.67,t))
-	var base = bed(z)
-	var y = hill*(base+height_noise.get_noise_2d(x,z)*away*6.7+away*3)
-	y += 13*smoothstep(42,56,absf(x))+9*smoothstep(length-5,length+9,z)
-	# The ford leaves feet in shallow water. A graded stone approach reaches the bridge.
-	var slope = lerpf(y,-1.04,lake)
-	var span = length*.49
-	var deck = sin(.49*TAU*1.6+c)*2.1+2.9+1.35*sin(span*.043)
-	var approach = (1.0-smoothstep(2.0,6.0,absf(x)))*(1.0-smoothstep(3.0,22.0,absf(z-span)))
-	slope = lerpf(slope,deck,approach)
-	# Grade both bridge approaches to the same level, without curbs.
-	if absf(z-length*.49)<11 and absf(x)<21:
-		var mid = length*.49
-		var level = deck
-		var land = smoothstep(5,9,absf(x))*(1.0-smoothstep(11,21,absf(x)))
-		slope = lerpf(slope,level,land*(1.0-smoothstep(2,11,absf(z-mid))))
+	return elevation(x,z,distance_path(x,z),crossroads(x,z),bed(minf(z,sites[0].z)))
+
+func elevation(x: float,z: float,path_dist: float,junction: float,base: float):
+	var hill = smoothstep(7,29,z)
+	var away = smoothstep(3,20,path_dist)*smoothstep(2,7,absf(x))*smoothstep(4,17,junction)
+	var noise = height_noise.get_noise_2d(x,z)
+	var relief = 3+noise*6.7
+	match c:
+		0: relief = maxf(0,noise*12+3)
+		1: relief = 6+noise*11
+		2: relief = 5+4*sin(x*.145+z*.048)+noise*3
+		3: relief = -1.6
+		4: relief = -5+noise*4
+		5: relief = 3+absf(noise)*12
+		6: relief = -base-4+noise*5
+		7,9: relief = -base-14
+		8: relief = 2+floorf(noise*4)
+	var y = hill*(base+away*relief)
+	if not ocean:
+		y += (17.0 if c!=3 else 3.0)*smoothstep(42,bounds_x,absf(x))
+	y += 10*smoothstep(length-5,length+9,z)
+	var slope = y
+	if flooded:
+		var deck = bed(span)
+		var d = absf(z-span)
+		if c in [1,4,5]:
+			var lake = (1.0-smoothstep(2,8,absf(x)))*(1.0-smoothstep(32,68,d))
+			slope = lerpf(y,-1.04,lake)
+		slope = lerpf(slope,deck,1.0-smoothstep(4,26,d))
 	for hub in sites:
 		var dz = absf(z-hub.z)
 		if dz>25: continue
@@ -174,61 +204,63 @@ func point(x,z):
 
 func build_land(g):
 	# A shared height grid prevents seams and repeated noise evaluation at cell edges.
-	const STRIDE = 57
+	var stride = bounds_x+1
 	var vertices = PackedVector3Array()
 	var colors = PackedColorArray()
 	for z in range(6,int(length)+11,2):
-		for x in range(-56,57,2):
-			var p = point(x,z)
+		# Both paths and the plateau depend only on the row. The car starts level.
+		var left = path_x(z,-1)
+		var right = path_x(z,1)
+		var base = bed(minf(z,sites[0].z))
+		for x in range(-bounds_x,bounds_x+1,2):
+			var distance = minf(absf(x-left),absf(x-right))
+			var junction = crossroads(x,z)
+			var p = Vector3(x,elevation(x,z,distance,junction,base),z)
 			vertices.append(p)
-			var path_d = minf(distance_path(x,z),crossroads(x,z))
+			var path_d = minf(minf(distance,junction),absf(x) if c in [3,6,7,9] else 200.)
 			var cavity = (1.0-smoothstep(6,13,absf(x-sites[2].x)))*(1.0-smoothstep(4,9,absf(z-sites[2].z)))
 			colors.append(Color(1.0-smoothstep(2.1,4.7,path_d),cavity,smoothstep(-.4,.8,p.y)))
-	var rows = int(vertices.size()/STRIDE)
+	var rows = int(vertices.size()/stride)
 	for start in range(0,rows-1,24):
 		var st = SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for row in range(start,mini(start+25,rows)):
-			for col in range(STRIDE):
-				var i = row*STRIDE+col
-				var across = vertices[i+int(col<56)]-vertices[i-int(col>0)]
-				var along = vertices[i+int(row<rows-1)*STRIDE]-vertices[i-int(row>0)*STRIDE]
+			for col in range(stride):
+				var i = row*stride+col
+				var across = vertices[i+int(col<stride-1)]-vertices[i-int(col>0)]
+				var along = vertices[i+int(row<rows-1)*stride]-vertices[i-int(row>0)*stride]
 				var v = vertices[i]
 				st.set_normal(along.cross(across).normalized())
 				st.set_uv(Vector2(v.x,v.z)*.25)
 				st.set_color(colors[i])
 				st.add_vertex(v)
 				if row>start and col>0:
-					var k = i-start*STRIDE
-					for j in [k-STRIDE-1,k-STRIDE,k,k-STRIDE-1,k,k-1]: st.add_index(j)
+					var k = i-start*stride
+					for j in [k-stride-1,k-stride,k,k-stride-1,k,k-1]: st.add_index(j)
 		st.generate_tangents()
 		var mesh = g.mesh(root,st.commit(),Vector3.ZERO,ground)
 		mesh.visibility_range_end = 145 if eco else 220
 		mesh.create_trimesh_collision()
-	var water = PlaneMesh.new()
-	water.size = Vector2(17,length*.32)
-	var surface = ShaderMaterial.new()
-	surface.shader = preload("res://scripts/river.gdshader")
-	surface.set_shader_parameter("bump",texture("coast_sand_rocks_02","nor_gl"))
-	surface.set_shader_parameter("tint",Color("1e6669").lerp(g.CHAPTERS[c][2],.16))
-	var pool = g.mesh(root,water,Vector3(0,-.69,length*.49),surface)
-	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# A raised stone shortcut links the two trails across the basin.
-	var mid = length*.49
-	var top = (height(-10,mid)+height(10,mid))*.5
-	for i in range(-5,6):
-		var y = top
-		var block = g.box(root,Vector3(i*2,y-.52,mid),Vector3(2.01,1,4),Color.WHITE,true)
-		block.get_child(0).material_override = wall
-		if i%2==0:
-			g.box(root,Vector3(i*2,y-5,mid),Vector3(1.5,9,3.8),Color.WHITE,true).get_child(0).material_override = wall
+	if flooded:
+		var water = PlaneMesh.new()
+		water.size = Vector2(280,length+40) if ocean else Vector2(16,123)
+		var surface = ShaderMaterial.new()
+		surface.shader = preload("res://scripts/river.gdshader")
+		surface.set_shader_parameter("bump",texture("coast_sand_rocks_02","nor_gl"))
+		surface.set_shader_parameter("tint",Color(["162632","18443f","986638","262d50","167b91","84c1da","9d2414","372a70","734744","1c183d"][c]))
+		surface.set_shader_parameter("zone",c)
+		var pool = g.mesh(root,water,Vector3(0,-.69 if c in [1,4,5] else (-7 if c in [7,9] else -1.6),length*.5 if ocean else span),surface)
+		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in range(-5,6):
+			var block = g.box(root,Vector3(i*2,bed(span)-.55,span),Vector3(2.01,1.14,4),Color.WHITE,true)
+			block.get_child(0).material_override = wall
 	# Keep the approaches to the old jump course intact.
 	for x in [-1,1]:
-		var edge = g.box(root,Vector3(x*31.8,4,6),Vector3(48.5,14,.4),Color.WHITE,true)
+		var edge = g.box(root,Vector3(x*(bounds_x+7.5)*.5,4,6),Vector3(bounds_x-7.5,14,.4),Color.WHITE,true)
 		edge.get_child(0).material_override = stone
 
 func batch(key,shape,pos,scale,angles=Vector3.ZERO):
-	if key!="ridge" and not key.begins_with("grass"):
+	if not key.begins_with("far_") and not key.begins_with("grass"):
 		key += "_"+str(int(pos.z/36))
 	if not batches.has(key):
 		batches[key] = []
@@ -248,9 +280,9 @@ func flush():
 			inst.visibility_range_end = 42 if eco else 61
 		elif key.begins_with("masonry") or key.begins_with("outpost"):
 			inst.visibility_range_end = 125 if eco else 176
-		elif key!="ridge":
+		elif not key.begins_with("far_"):
 			inst.visibility_range_end = 70 if eco else 104
-		if key.begins_with("grass") or key.begins_with("stones") or key=="ridge": inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key.begins_with("grass") or key.begins_with("stones") or key.begins_with("far_"): inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(inst)
 	batches.clear()
 
@@ -289,31 +321,21 @@ func decorate(g):
 	trunk.bottom_radius = .39
 	var leaves = cluster(g,true)
 	var grass = cluster(g,false)
-	var brick = BoxMesh.new()
-	brick.material = wall
-	var saved_seed = rng.state
-	var ridge = peak()
-	rng.state = saved_seed
-	for i in range(96):
-		var a = TAU*i/96
-		var radius = rng.randf_range(103,178)
-		var pos = Vector3(signf(sin(a))*maxf(94,absf(sin(a))*radius),-14,cos(a)*(radius+length*.48)+length*.5)
-		if pos.z< -45 or pos.z>length+48: pos.x = sin(a)*radius
-		var h = rng.randf_range(25,94)
-		batch("ridge",ridge,pos,Vector3(66,h*1.52,57),Vector3(.1,a,rng.randf_range(-.38,.38)))
+	preload("res://scripts/horizons.gd").new().build(g,self)
 	for i in range(620 if eco else 1190):
-		var x = rng.randf_range(-53,53)
+		var x = rng.randf_range(-bounds_x+3,bounds_x-3)
 		var z = rng.randf_range(11,length-13)
 		var d = distance_path(x,z)
-		if d<6 or absf(z-length*.49)<4 or absf(x)<7 or crossroads(x,z)<6: continue
+		if d<6 or absf(z-span)<5 or absf(x)<7 or crossroads(x,z)<6: continue
 		var reserved = false
 		for hub in sites:
 			if absf(z-hub.z)<15 and absf(x-hub.x)<17: reserved = true
 		if reserved: continue
 		if absf(x)>28 and absf(x)<43 and absf(fposmod(z/length-.26+.115,.23)-.115)<.024: continue
 		var p = point(x,z)
+		if p.y<-.6 or c in [3,9]: continue
 		var h = rng.randf_range(1.2,5.9)
-		var tree = i%3==0 and (c not in [2,5,6,8] or i%12==0)
+		var tree = (c==1 and i%3!=0) or (c==4 and i%4==0) or (c==5 and i%10==0)
 		if tree:
 			h += 2.8
 			batch("bark",trunk,p+Vector3.UP*(h*.5-.55),Vector3(1,h*.5,1))
@@ -341,25 +363,10 @@ func decorate(g):
 		var size = rng.randf_range(.17,.74)
 		if minf(distance_path(x,z),crossroads(x,z))<2.6: continue
 		var p = point(x,z)
-		if i%4==0: batch("stones",rock,p,Vector3(size,size*.57,size*1.5))
+		if c in [3,9] or p.y<-.6: continue
+		if i%4==0 or c not in [1,4]: batch("stones",rock,p,Vector3(size,size*.57,size*1.5))
 		else: batch("grass"+str(int(z/36)),grass,p-Vector3.UP*.06,Vector3.ONE*size)
-	for t in [.14,.39,.64,.85]:
-		var z = t*length
-		for side in [-1,1]:
-			if (t==.85 or t==.14) and side==1: continue
-			var x = 0 if (t==.14 or t==.85) else path_x(z,side)
-			var p = point(x,z)
-			for s in [-1,1]:
-				var column = g.box(root,p+Vector3(s*4,2,0),Vector3(1.36,8,1.87),Color.WHITE,true)
-				column.get_child(0).visibility_range_end = 125 if eco else 176
-				column.get_child(0).material_override = wall
-				for y in [0,5.7]:
-					batch("masonry",brick,p+Vector3(s*4,y,0),Vector3(1.92,.64,2.25))
-			for i in range(15):
-				var a = PI*(i+.5)/15
-				batch("masonry",brick,p+Vector3(4*cos(a),5.9+4*sin(a),0),Vector3(1.38,.87,1.7),Vector3(0,0,a))
-			var rune = g.realm.ring(g,p+Vector3.UP*8.15,.66,g.CHAPTERS[c][2])
-			rune.rotate_y(.12)
+	preload("res://scripts/landmarks.gd").new().build(g,self)
 
 func populate(g):
 	var fauna = [
@@ -411,17 +418,22 @@ func tick(g,dt):
 		wind_timer -= dt
 		if wind_timer<=0:
 			wind_timer = 1.15
-			g.score.play(6,2*sin(g.elapsed),-23)
-			var shore = Vector2(pos.x,pos.z-length*.49).length()
-			if shore<32: g.score.play(7,1,-17-shore*.7)
+			g.score.play(6,[0,4,-3,6,1,7,-9,9,-7,-5][c]+2*sin(g.elapsed),-24)
+			if not g.score.intensity:
+				# Use different textures along exposed ridges, the vents and the wharf.
+				if c in [1,4,5]: g.score.play(7,3*sin(g.elapsed)+c,-28)
+				elif c in [6,8]: g.score.play(4,-14,-30)
+				elif c in [7,9]: g.score.play(0,c+8,-31)
+			var shore = Vector2(pos.x,pos.z-span).length()
+			if c in [1,4,5] and shore<32: g.score.play(7,1,-17-shore*.7)
 		if g.car_mode=="" and g.player.is_on_floor():
 			step_distance += Vector2(g.player.velocity.x,g.player.velocity.z).length()*dt
 			if step_distance>1.55:
 				step_distance = 0
-				g.score.play(8,-3+2*sin(12*g.elapsed),-28 if g.crouching else -20)
+				g.score.play(8,[1,-6,-8,5,-4,7,-2,-9,0,9][c]+2*sin(12*g.elapsed),-28 if g.crouching else -20)
 	if leviathan:
 		var t = g.elapsed*.45
-		leviathan.position = Vector3(3.85+1.7*sin(t),-1.62+.44*sin(3*t),length*.39+4*cos(t))
+		leviathan.position = Vector3(3.85+1.7*sin(t),-1.62+.44*sin(3*t),span-31+4*cos(t))
 		leviathan.rotation.y = atan2(1.7*cos(t),-4*sin(t))
 	if plane:
 		var theta = g.elapsed*.26
@@ -468,33 +480,8 @@ func tick(g,dt):
 	if pos.z<length*.48 and stage==0 and g.player.is_on_floor():
 		stage = 1
 		g.checkpoint = pos+Vector3.UP*.3
-		g.notify("Point de contrôle · Rejoins les arches",2)
+		g.notify("Point de contrôle enregistré",2)
 	if pos.z<6 and stage<2 and (not g.logbook or g.logbook.index==5):
 		stage = 2
 		g.checkpoint = Vector3(0,.35,3)
 		g.notify(g.Realm.GOALS[c]+" · Traverse les anneaux",3)
-
-# Radial mountain ridges with a broken snowline, shared between instances.
-func peak():
-	var st = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for row in range(10):
-		var h = row/9.0
-		for i in range(18):
-			var a = TAU*i/18
-			var r = (.55-h*.48)*rng.randf_range(.73,1.19)
-			var pos = Vector3(cos(a)*r+.09*h,h*.64-.11+rng.randf_range(-.047,.047),sin(a)*r)
-			st.set_color(Color("747772").lerp(Color("e0e6ea"),smoothstep(.64,.99,h+rng.randf_range(-.12,.1))))
-			st.add_vertex(pos)
-			if row>0:
-				var k = row*18+i
-				var j = row*18+(i+1)%18
-				for v in [k-18,j-18,k,k,j-18,j]: st.add_index(v)
-	for i in range(1,17):
-		for v in [162,162+i,163+i]: st.add_index(v)
-	st.generate_normals()
-	var mat = stone.duplicate()
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
-	return st.commit()

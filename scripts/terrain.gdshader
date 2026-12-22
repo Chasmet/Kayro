@@ -1,4 +1,6 @@
 shader_type spatial;
+uniform sampler2D paving : source_color, repeat_enable, filter_linear_mipmap;
+uniform bool detailed = false;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec3 stone : source_color;
 uniform vec3 vein : source_color;
@@ -24,6 +26,10 @@ void fragment(){
 	float trim = smoothstep(.013,.016,edge)*(1.-smoothstep(.016,.022,edge));
 	float h = strata - .08*crack + metal*(.12*joints+.04*trim);
 	ALBEDO = mix(stone*(.43+strata*1.45),vein, .042*b+frost*.105*a) * mix(1.,.28+.72*joints,metal) + trim*metal*.13;
+	if(detailed){
+		vec3 surface=texture(paving,uv*.22).rgb;
+		ALBEDO=mix(ALBEDO,surface*(.72+.48*strata),.78);
+	}
 	ROUGHNESS = clamp(.93-.38*metal-.49*frost-.25*b,.15,.96);
 	METALLIC = .57*metal;
 	EMISSION = vein*(lava*crack*(.7+.3*sin(TIME*1.6+wp.z))+.025*trim*metal);

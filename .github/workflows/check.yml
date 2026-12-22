@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          timeout 360 godot --headless --fixed-fps 60 --script tests/chronicles.gd 2>&1 | tee /tmp/story.log
+          timeout 510 godot --headless --fixed-fps 60 --script tests/chronicles.gd 2>&1 | tee /tmp/story.log
           test "$(grep -c QUEST_OK /tmp/story.log)" -eq 50
           grep -q CHRONICLES_OK /tmp/story.log
           timeout 210 godot --headless --fixed-fps 60 --script tests/village_input.gd 2>&1 | tee /tmp/village.log
@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          timeout 360 godot --headless --fixed-fps 60 --script tests/expedition.gd 2>&1 | tee /tmp/valley.log
+          timeout 510 godot --headless --fixed-fps 60 --script tests/expedition.gd 2>&1 | tee /tmp/valley.log
           test "$(grep -c EXPEDITION_OK /tmp/valley.log)" -eq 10
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/valley.log
       - name: Verify RPG progression, HUD and persistent profile
@@ -139,6 +139,6 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          timeout 420 godot --headless --fixed-fps 60 --script tests/trails.gd 2>&1 | tee /tmp/trails.log
+          timeout 600 godot --headless --fixed-fps 60 --script tests/trails.gd 2>&1 | tee /tmp/trails.log
           test "$(grep -c TRAIL /tmp/trails.log)" -eq 30
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/trails.log
