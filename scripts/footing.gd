@@ -50,3 +50,26 @@ func update(g,dt):
 		if ik.is_running():
 			ik.interpolation = move_toward(ik.interpolation,weight,dt*7)
 			if ik.interpolation<=0: ik.stop()
+
+# Extract authored translation only from an explicit root, never hip sway.
+# In-place clips keep the controller stride. All motion goes through move_and_slide.
+func bind_root(player: AnimationPlayer):
+	if not is_instance_valid(rig) or not player or not player.has_animation("run"): return
+	var clip = player.get_animation("run")
+	for track in clip.get_track_count():
+		if clip.track_get_type(track)!=Animation.TYPE_POSITION_3D: continue
+		var path = clip.track_get_path(track)
+		if path.get_subname_count()!=1 or String(path.get_subname(0)).to_lower()!="root": continue
+		var distance = clip.position_track_interpolate(track,clip.length)-clip.position_track_interpolate(track,0.)
+		if Vector2(distance.x,distance.z).length()>.01:
+			player.root_motion_track = path
+			return
+
+func stride(g,velocity: Vector3,dt: float) -> Vector3:
+	if not g.anim or g.anim.root_motion_track.is_empty() or not g.player.is_on_floor(): return velocity
+	if not g.anim.current_animation in ["run","sprint","walk"] or velocity.is_zero_approx(): return velocity
+	var displacement: Vector3 = g.visual.global_basis*g.anim.get_root_motion_position()
+	var speed = Vector2(displacement.x,displacement.z).length()/maxf(dt,.001)
+	if speed<.01: return velocity
+	var ratio = clampf(speed/velocity.length(),.85,1.15)
+	return velocity*ratio
