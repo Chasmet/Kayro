@@ -8,7 +8,7 @@ void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
 	float phase = TIME * 1.63 + dot(base.xz, vec2(0.61, 0.39));
 	float gust = sin(phase) + 0.42 * sin(phase * 2.43);
-	VERTEX.xz += vec2(1.0,0.42) * (gust * wind * UV.y * UV.y);
+	VERTEX.xz += vec2(1.0,0.42) * (gust * (1. + .45*sin(TIME*.071)) * wind * UV.y * UV.y);
 	if(wind>0.0){
 		float flattened=0.;
 		for(int i=0;i<8;i++){

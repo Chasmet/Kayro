@@ -1,5 +1,9 @@
 extends Node
 
+var combat = preload("res://scripts/duel_mechanics.gd").new()
+var climate
+var footing
+
 const CHAPTERS = [
 	["Mars","Valles Marineris",Color("#ffa261"),Color("#86432c"),"Colosse de fer"],
 	["Terre","Les Alpes",Color("#72dda6"),Color("#274d32"),"Thornyx"],
@@ -216,6 +220,9 @@ func clear_game():
 	voice_caption = null
 	voice_settings_status = null
 	effects = null
+	climate = null
+	footing = null
+	combat = preload("res://scripts/duel_mechanics.gd").new()
 	parked_collider = null
 	get_viewport().scaling_3d_scale = 1.0
 	active = false
@@ -502,6 +509,8 @@ func expedition(index: int):
 	valley = preload("res://scripts/valley.gd").new()
 	valley.init(self)
 	valley.populate(self)
+	climate = preload("res://scripts/climate.gd").new()
+	climate.setup(self)
 	if rpg.journey(chapter).ending: rpg.repeat(chapter)
 	logbook = preload("res://scripts/journey.gd").new()
 	logbook.setup(self)
@@ -765,6 +774,9 @@ func body_at(p: Vector3, radius: float, height: float) -> CharacterBody3D:
 	var body = CharacterBody3D.new()
 	world.add_child(body)
 	body.position = p
+	body.floor_snap_length = .24
+	body.floor_constant_speed = true
+	body.max_slides = 6
 	var collision = CollisionShape3D.new()
 	var capsule = CapsuleShape3D.new()
 	capsule.radius = radius
@@ -838,6 +850,9 @@ func build_player():
 	update_camera(1.0)
 	anim = find_anim(visual)
 	prepare_combat_clips()
+	if not duel:
+		footing = preload("res://scripts/footing.gd").new()
+		footing.setup(visual)
 	play_clip(anim,"idle")
 	if not duel and companion_scene != null:
 		companion = companion_scene.instantiate() as Node3D
@@ -853,7 +868,7 @@ const Patrol = preload("res://scripts/patrol.gd")
 func make_mob(p: Vector3,boss = false,slot = 0):
 	var b = body_at(p,0.65 if boss else 0.32,2.8 if boss else 1.8)
 	b.collision_layer = 4
-	b.collision_mask = 1 | 2 | 4 | 16
+	b.collision_mask = 1 | 2 | 4 | 8 | 16
 	var guardian = Guardian.new() if boss else null
 	var resource = enemy_scene
 	var enemy_name = str(CHAPTERS[chapter][4]) if boss else "Krazek"
@@ -1050,6 +1065,12 @@ func cycle_view():
 func _physics_process(delta):
 	if not active:
 		return
+	if not duel:
+		if combat.freeze>0:
+			combat.freeze -= delta
+			return
+		combat.tick(delta)
+		if climate: climate.tick(self,delta)
 	elapsed += delta
 	tick_rpg(delta)
 	if effects: effects.tick(delta)
@@ -1119,6 +1140,9 @@ func _physics_process(delta):
 			sync_stance_controls()
 	var speed = SPEED * (1.55 if sprinting and stamina>0 else (0.46 if crouching else 1.0))
 	var motion = dodge_vector*13.0 if dodge_timer > 0 else Vector3(direction.x,0,direction.y)*speed
+	if not duel:
+		motion += combat.recoil
+		combat.recoil = combat.recoil.move_toward(Vector3.ZERO,delta*25)
 	player.velocity.x = motion.x
 	player.velocity.z = motion.z
 	if attack_pressed and attack_queue.is_empty():
@@ -1126,7 +1150,7 @@ func _physics_process(delta):
 	attack_pressed = false
 	if not attack_queue.is_empty() and attack_timer <= 0 and dodge_timer <= 0:
 		execute_attack(attack_queue.pop_front())
-	if attack_timer == 0 and dodge_timer == 0 and player.is_on_floor():
+	if attack_timer == 0 and dodge_timer == 0 and player.is_on_floor() and combat.reaction<=0:
 		if crouching:
 			play_first_clip(anim,["crouch_walk","crouch"] if direction.length()>0.05 else ["crouch","idle"])
 		elif direction.length()>0.05:
@@ -1134,6 +1158,7 @@ func _physics_process(delta):
 		else:
 			play_clip(anim,"idle")
 	player.move_and_slide()
+	if footing: footing.update(self,delta)
 	if effects:
 		if player.is_on_floor(): effects.travel("hero",player.position,"boot",1.17 if sprinting else .78,.25)
 		else: effects.reset_emitter("hero")
@@ -1322,6 +1347,7 @@ func advance_mob(mob: Dictionary, delta: float):
 		b.velocity.y -= GRAVITY*delta
 	b.velocity.x = 0.0
 	b.velocity.z = 0.0
+	if combat.stagger(mob,delta): return
 	if float(mob.windup) > 0.0:
 		mob.windup = maxf(0.0,float(mob.windup)-delta)
 		if mob.windup <= 0.0:
@@ -1332,9 +1358,8 @@ func advance_mob(mob: Dictionary, delta: float):
 			var ward_strike: bool = mob.get("ward_strike",false)
 			# The warning commits the fighter to one target, even on a missed dodge.
 			if (aligned_height if mob.boss else (hero_close and mob.focus=="Kayro")) and connected and invuln <= 0.0:
-				score.play(4,-3)
-				hp -= rpg.damage_taken(mob.damage)
-				invuln = 0.45
+				if scout.visible_between(self,b.position,player.position):
+					combat.receive(self,mob,strike)
 			elif ward_strike and raid and ward_close:
 				if ward_flat.length()<.1 or strike.dot(ward_flat.normalized())>.35:
 					mob.hits = int(mob.get("hits",0))+1
@@ -1344,7 +1369,7 @@ func advance_mob(mob: Dictionary, delta: float):
 					hurt_neox(int(mob.damage))
 			mob.state = "récupération"
 			mob.recovering = .23 if skill<100 else .15
-			mob.cooldown = (1.05 if mob.boss else maxf(.80,1.28-float(mob.level)*.00055))-pressure*.48
+			mob.cooldown = ((1.0-.14*mob.guardian.phase) if mob.boss else maxf(.68,1.13-float(mob.level)*.00055))-pressure*.32
 	elif ready_to_strike and b.is_on_floor() and not cover:
 		mob.focus = focus
 		mob.state = "attaque"
@@ -1387,7 +1412,7 @@ func advance_mob(mob: Dictionary, delta: float):
 				target = mob.evade_goal
 			elif skill>=20 and distance<3.3 and not pending_hit.is_empty() and mob.tactic<=0:
 				mob.state = "esquive"
-				mob.tactic = 1.8
+				mob.tactic = 1.85-combat.repeats*.17-(.24 if mob.elite else 0)
 				mob.evade_time = .34
 				mob.evade_goal = b.position+flat.normalized().cross(Vector3.UP)*(1.55 if int(mob.slot)%2==0 else -1.55)
 				target = mob.evade_goal
@@ -1425,7 +1450,7 @@ func advance_mob(mob: Dictionary, delta: float):
 			b.velocity.z = step.z/maxf(delta,0.001)
 			if step.length_squared()>.000001:
 				var look = flat if mob.state in ["flanc","repli"] else step
-				mob.visual.rotation.y = atan2(look.x,look.z)
+				mob.visual.rotation.y = lerp_angle(mob.visual.rotation.y,atan2(look.x,look.z),minf(1,delta*13))
 				play_clip(mob.anim,"run")
 			else: play_clip(mob.anim,"idle")
 		else:
@@ -1808,7 +1833,8 @@ func on_foot_action(action: String):
 		"sprint_off":
 			sprinting = false
 			sync_stance_controls()
-		"crouch_on": set_crouching(true)
+		"crouch_on":
+			if set_crouching(true) and not duel: combat.block(self)
 		"crouch_off": set_crouching(false)
 		"dodge_left","dodge","dodge_right":
 			if crouching and not set_crouching(false):
@@ -1858,6 +1884,7 @@ func execute_attack(action: String):
 		facing = aim
 		visual.rotation.y = atan2(aim.x,aim.z)
 	score.play(3,-7,-13)
+	if not duel: combat.attack(action)
 	last_attack = action
 	last_attack_clip = ""
 	var candidates = [action]
@@ -1890,14 +1917,15 @@ func advance_attack_hit(delta: float):
 		return
 	var damage = rpg.strength(18 if action.begins_with("punch") else 26)
 	var reach = 2.4 if action.begins_with("punch") else 3.0
+	var landed = false
 	for mob in mobs:
-		var offset = mob.body.global_position - player.global_position
-		var flat = Vector3(offset.x,0,offset.z)
-		if absf(offset.y)<1.9 and flat.length() <= reach and (flat.length()<0.5 or facing.dot(flat.normalized()) > -0.15) and scout.visible_between(self,player.position,mob.body.position):
-			mob.hp -= damage + (valley.found*2 if valley else 0) + (4 if realm.collected == 3 else 0)
+		if mob.hp>0 and combat.overlaps(self,mob,reach):
+			combat.connect_hit(self,mob,damage + (valley.found*2 if valley else 0) + (4 if realm.collected == 3 else 0),not action.begins_with("punch"),not landed)
+			landed = true
 			score.play(4,3 if action.begins_with("punch") else -2)
 			if mob.anim and mob.windup <= 0 and mob.anim.has_animation("hit"):
 				mob.anim.play("hit",.05)
+	if landed: combat.counter = 0
 	if effects:
 		effects.strike_props(player.position,facing,reach)
 		var origin = player.position+Vector3.UP*.95

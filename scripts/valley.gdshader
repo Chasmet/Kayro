@@ -1,13 +1,13 @@
 shader_type spatial;
 // The same rock texture as the scattered boulders. No extra image to load.
-uniform sampler2D cliff : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D cliff : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool lightweight = false;
-uniform sampler2D dirt : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D relief : hint_normal, repeat_enable, filter_linear_mipmap;
-uniform sampler2D rock_relief : hint_normal, repeat_enable, filter_linear_mipmap;
-uniform sampler2D rough : repeat_enable, filter_linear_mipmap;
-uniform sampler2D road_rough : repeat_enable, filter_linear_mipmap;
+uniform sampler2D dirt : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D relief : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D rock_relief : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D rough : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D road_rough : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 tint : source_color;
 uniform vec3 accent : source_color;
 uniform float snow;

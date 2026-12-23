@@ -136,7 +136,7 @@ func add_body(a,height):
 	var body=AnimatableBody3D.new()
 	body.sync_to_physics=false
 	body.collision_layer=0
-	body.collision_mask=0
+	body.collision_mask=4|16
 	var shape=CapsuleShape3D.new()
 	shape.radius=minf(a.radius*.82,height*.38)
 	shape.height=maxf(height*.84,shape.radius*2.)
@@ -310,6 +310,7 @@ func advance(a,g,v,dt):
 		dest.y=v.height(dest.x,dest.z)
 		if dest.y<-.3 or absf(dest.y-p.y)>.15+step.length()*.68: continue
 		# One short chest-height probe against actual village and trail geometry.
+		if a.collider.test_move(a.collider.global_transform, dest-p): continue
 		var eye=p+Vector3.UP*maxf(.32,a.radius*1.65)
 		var query=PhysicsRayQueryParameters3D.create(eye,eye+step+step.normalized()*a.radius,1)
 		if not g.world.get_world_3d().direct_space_state.intersect_ray(query).is_empty(): continue
@@ -353,10 +354,11 @@ func update(g,v,dt):
 		if g.effects and moving and distance<24.:
 			g.effects.travel("wild-%d" % body.get_instance_id(),body.position,"civil" if a.human else "paw",1.18 if a.human else .83,.22 if a.human else clampf(a.radius*.63,.12,.43))
 		if a.human:
-			a.stride+=step.length()*(4.15 if a.activity=="flee" else 5.55)
+			a.stride+=Vector2(step.x,step.z).length()*(4.15 if a.activity=="flee" else 5.55)
 			if a.artist: a.artist.pose(t,moving,a.activity,a.stride,elapsed)
 		elif a.anim:
 			a.anim.active=true
+			a.anim.speed_scale=lerpf(a.anim.speed_scale,clampf(step.length()/maxf(elapsed,.001)/(3.5 if a.activity=="flee" else 1.3),.65,1.5) if moving else 1.,minf(1.,elapsed*6))
 			var clip="run" if a.activity=="flee" else "walk"
 			if not moving: clip=a.activity if a.activity in ANIMAL_JOBS else "look"
 			if a.anim.current_animation!=clip or not a.anim.is_playing():
