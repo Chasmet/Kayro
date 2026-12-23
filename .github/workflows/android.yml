@@ -90,7 +90,15 @@ jobs:
           export XDG_DATA_HOME="$(mktemp -d)"
           timeout 90 godot --headless --fixed-fps 60 --script tests/immersion.gd 2>&1 | tee /tmp/immersion.log
           grep -q KAYRO_IMMERSION_OK /tmp/immersion.log
-          ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/immersion.log
+          # 4.3 dummy renderer emits this pair on mesh teardown even on 0.1.28.
+          # Keep the separate real OpenGL render gate in publish_test_update.py.
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          log = Path('/tmp/immersion.log').read_text()
+          log = log.replace('ERROR: Parameter "m" is null.\n   at: mesh_get_surface_count (servers/rendering/dummy/storage/mesh_storage.h:120)', '')
+          if any(x in log for x in ('SCRIPT ERROR', 'SHADER ERROR', 'Parse Error', 'ERROR:')):
+              raise SystemExit('Unexpected engine error in immersion test')
+          PYTHON
       - name: Validate seven languages, 1316 voice clips and dialogue lifecycle
         shell: bash
         run: |
