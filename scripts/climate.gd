@@ -31,6 +31,7 @@ func setup(g):
 	initial_sun = sun.rotation
 	var view: Viewport = g.get_viewport()
 	view.msaa_3d = Viewport.MSAA_DISABLED if g.economy else Viewport.MSAA_2X
+	view.mesh_lod_threshold = 2.4 if g.economy else 1.25
 	view.scaling_3d_scale = .78 if g.economy else 1.0
 	var kind: String = KINDS[g.chapter]
 	if kind=="none": return
@@ -72,7 +73,7 @@ func setup(g):
 	clip.data = data
 	sound.stream = clip
 	sound.volume_db = -60
-	sound.play()
+	if DisplayServer.get_name()!="headless": sound.play()
 
 func quality(g,dt):
 	if g.economy or DisplayServer.get_name()=="headless": return

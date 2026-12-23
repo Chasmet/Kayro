@@ -213,6 +213,8 @@ func clear_game():
 	combat = preload("res://scripts/duel_mechanics.gd").new()
 	parked_collider = null
 	get_viewport().scaling_3d_scale = 1.0
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	get_viewport().mesh_lod_threshold = 1.0
 	active = false
 	score.intensity = 0
 	realm = null
@@ -409,7 +411,7 @@ func show_help():
 	var col = VBoxContainer.new()
 	panel.add_child(col)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	var info = text_label("COMMANDES\n\nFlèches : déplacement\nSAUT : double saut\nPOING / PIED : alternance G/D\nCOUPS : choix et double pied\nESQUIVE : gauche / centre / droite\nVue : bouton VUE · Glisse pour regarder\nPouvoir au-dessus du joystick · R sur PC\n3 anneaux = frappes renforcées\nPC : ZQSD / WASD, espace, F, C, Maj", 25)
+	var info = text_label("COMMANDES\n\nFlèches : déplacement\nSAUT : double saut\nPOING / PIED : alternance G/D\nCOUPS : choix et double pied\nESQUIVE : gauche / centre / droite\nACCROUPI : parade juste avant un coup\nVue : bouton VUE · Glisse pour regarder\nPouvoir au-dessus du joystick · R sur PC\n3 anneaux = frappes renforcées\nPC : ZQSD / WASD, espace, F, C, Maj", 25)
 	col.add_child(info)
 	col.add_child(button("RETOUR", show_menu))
 
@@ -792,6 +794,7 @@ func build_player():
 	if not duel:
 		footing = preload("res://scripts/footing.gd").new()
 		footing.setup(visual)
+		footing.bind_root(anim)
 	play_clip(anim,"idle")
 	if not duel and companion_scene != null:
 		companion = companion_scene.instantiate() as Node3D
@@ -1080,6 +1083,7 @@ func _physics_process(delta):
 	var speed = SPEED * (1.55 if sprinting and stamina>0 else (0.46 if crouching else 1.0))
 	var motion = dodge_vector*13.0 if dodge_timer > 0 else Vector3(direction.x,0,direction.y)*speed
 	if not duel:
+		if footing and dodge_timer<=0 and attack_timer<=0: motion = footing.stride(self,motion,delta)
 		motion += combat.recoil
 		combat.recoil = combat.recoil.move_toward(Vector3.ZERO,delta*25)
 	player.velocity.x = motion.x
@@ -1115,6 +1119,7 @@ func _physics_process(delta):
 		recover()
 
 func recover():
+	combat = preload("res://scripts/duel_mechanics.gd").new()
 	if valley and wave == 0:
 		if car_mode!="": leave_test_car(checkpoint,true)
 		hp = rpg.max_hp()
@@ -1775,6 +1780,7 @@ func prepare_combat_clips():
 		library.add_animation("kick_right", anim.get_animation("kick").duplicate(true) as Animation)
 
 func execute_attack(action: String):
+	if anim: anim.speed_scale = 1.0
 	# A stationary strike locks to the closest foe in the forward half-plane.
 	if move_touch.length_squared()<.01:
 		var nearest = 3.2
@@ -1838,6 +1844,8 @@ func advance_attack_hit(delta: float):
 		if not hit.is_empty() and absf(hit.normal.y)<.65: effects.impact(hit.position,hit.normal,Vector3.UP)
 
 func cancel_attack():
+	combat.chain = 0
+	combat.chain_time = 0
 	pending_hit = ""
 	hit_delay = 0.0
 	attack_timer = 0.0

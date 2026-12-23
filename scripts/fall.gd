@@ -41,8 +41,8 @@ static func release(g,m):
 		sphere.radius = (.16 if index==pelvis else .095)/scale_factor
 		shape.shape = sphere
 		bone.add_child(shape)
-		sim.add_child(bone)
 		bone.bone_name = rig.get_bone_name(index)
+		sim.add_child(bone)
 		var children = rig.get_bone_children(index)
 		if not children.is_empty():
 			var offset = rig.get_bone_rest(children[0]).origin*.44

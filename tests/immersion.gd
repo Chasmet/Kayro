@@ -46,6 +46,28 @@ func run():
 	for c in range(10):
 		var stats = g.rpg.enemy_stats(c,3,3,false)
 		assert(stats.elite and stats.damage>g.rpg.enemy_stats(c,1,0,false).damage)
+	g.cancel_attack()
+	assert(g.combat.chain==0)
+	# Exercise the real world environment and shader with all planetary presets.
+	var env = g.world.find_children("*","WorldEnvironment",false,false)[0].environment
+	var sky = ShaderMaterial.new()
+	sky.shader = preload("res://scripts/sky.gdshader")
+	env.sky.sky_material = sky
+	for c in range(10):
+		g.chapter = c
+		var weather = preload("res://scripts/climate.gd").new()
+		weather.setup(g)
+		weather.tick(g,.1)
+		var noon = weather.sun.light_energy
+		weather.tick(g,240.)
+		assert(weather.sun.light_energy<noon)
+		assert((weather.particles==null)==(c in [2,7]))
+		if weather.particles:
+			weather.particles.queue_free()
+			weather.sound.queue_free()
+		weather.sun.light_energy = 1.
+		weather.sun.rotation = weather.initial_sun
+		env.fog_density = .001
 	g.clear_game()
 	await process_frame
 	print("KAYRO_IMMERSION_OK")
