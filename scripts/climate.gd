@@ -8,7 +8,7 @@ var sun: DirectionalLight3D
 var fog: float
 var ambient: float
 var energy: float
-var clouds: float
+var initial_sun: Vector3
 var particles: CPUParticles3D
 var sound: AudioStreamPlayer
 var time := 0.0
@@ -28,7 +28,7 @@ func setup(g):
 	fog = env.fog_density
 	energy = sun.light_energy
 	ambient = env.ambient_light_energy
-	clouds = sky.get_shader_parameter("clouds")
+	initial_sun = sun.rotation
 	var view: Viewport = g.get_viewport()
 	view.msaa_3d = Viewport.MSAA_DISABLED if g.economy else Viewport.MSAA_2X
 	view.scaling_3d_scale = .78 if g.economy else 1.0
@@ -111,6 +111,8 @@ func tick(g,dt: float):
 		thunder = 0
 	var light = (.30+.70*daylight)*(1.-storm*.28)+(1.2 if time<flash else 0.)
 	sun.light_energy = energy*light
+	sun.rotation = initial_sun + Vector3(.35*(1.-daylight),time*TAU/480.,0)
+	sky.set_shader_parameter("sun_dir",sun.transform.basis.z.normalized())
 	env.ambient_light_energy = ambient*(.67+.33*daylight)
 	env.fog_density = fog*(1.+storm*(3.8 if c==0 else 1.65))
 	sky.set_shader_parameter("weather",Vector3(time*.008,storm,light))

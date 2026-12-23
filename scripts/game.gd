@@ -1271,7 +1271,7 @@ func update_encounters(delta):
 				notify("Fragment récupéré · Niveau %d ! Avance vers le portail." % rpg.level,4.0)
 				mob.guardian.defeat(self,mob)
 			else:
-				b.queue_free()
+				preload("res://scripts/fall.gd").release(self,mob)
 			mobs.remove_at(i)
 			continue
 		advance_mob(mob,delta)
