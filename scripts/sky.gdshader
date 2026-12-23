@@ -13,7 +13,7 @@ uniform float clouds = .61;
 uniform bool lightweight = false;
 
 // Only the Sun is rendered as a disc. Cloudless worlds retain dark daytime skies.
-// No TIME, screen reads or animated radiance maps.
+uniform vec3 weather = vec3(0.,0.,1.);
 void sky() {
 	vec3 d = EYEDIR;
 	float falloff = world_index==9 ? .13 : .57;
@@ -22,7 +22,7 @@ void sky() {
 	float disc = length(d-sun_dir);
 	float radius = world_index==2 ? .012 : (world_index==1 ? .005 : .003);
 	if (clouds>.0) {
-		vec2 uv = d.xz/max(.08,d.y+.086);
+		vec2 uv = d.xz/max(.08,d.y+.086) + weather.x*vec2(1.,.32);
 		float broad = texture(cloud_map,uv*.104).r;
 		float detail = lightweight ? broad : texture(cloud_map,uv*.51).r;
 		float cover = smoothstep(.44,.67,broad+.19*(detail-.45));
@@ -88,5 +88,5 @@ void sky() {
 			col = mix(col,low,1.-smoothstep(levels.z-.0015,levels.z+.0015,h));
 		}
 	}
-	COLOR = col;
+	COLOR = col * weather.z * (1. - .12 * weather.y);
 }

@@ -1,7 +1,7 @@
 shader_type spatial;
-uniform sampler2D paving : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D paving : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool detailed = false;
-uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 stone : source_color;
 uniform vec3 vein : source_color;
 uniform float metal;

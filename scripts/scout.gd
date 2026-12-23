@@ -376,3 +376,6 @@ func tick(g,dt):
 			if g.companion_anim and activity!="secousse" and g.companion_anim.has_animation(clips[0]):
 				g.companion_anim.get_animation(clips[0]).loop_mode = Animation.LOOP_LINEAR
 		g.play_first_clip(g.companion_anim,clips)
+		if g.companion_anim:
+			var pace = clampf(motion.length()/(9. if motion.length()>8. else (5. if motion.length()>3.5 else 2.)),.65,1.45) if motion.length()>.35 else 1.
+			g.companion_anim.speed_scale = move_toward(g.companion_anim.speed_scale,pace,dt*5)

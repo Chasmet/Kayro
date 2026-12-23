@@ -60,7 +60,7 @@ func tick(g,m,dt):
 		charge_remaining = maxf(0.0,charge_remaining-dt)
 		if collision:
 			charge_remaining = 0.0
-	phase = 0 if float(m.hp)/m.max_hp > 2.0/3 else (1 if float(m.hp)/m.max_hp > 1.0/3 else 2)
+	if m.windup<=0: phase = 0 if float(m.hp)/m.max_hp > 2.0/3 else (1 if float(m.hp)/m.max_hp > 1.0/3 else 2)
 	var surge = clampf(1.0-m.windup/maxf(.01,duration),0,1) if m.windup>0 else 0.0
 	if c in [4,8]:
 		model.position = origin+Vector3(0,.27+.21*sin(g.elapsed*2.7),surge*surge*.66)
@@ -98,6 +98,12 @@ func telegraph(g,m):
 			lane(g,m.body,dir,1.9 if move == "souffle" else 1.15)
 			if move == "croix":
 				for i in [1,2,3]: lane(g,m.body,dir.rotated(Vector3.UP,i*PI/2),1.15)
+	# Alternate a clearly marked pair of crossing lanes with the standard pattern.
+	if phase==2 and turn%2==0 and move!="croix":
+		var side = m.strike_direction.cross(Vector3.UP)
+		lane(g,m.body,side,.78)
+		lane(g,m.body,-side,.78)
+		duration += .21
 	m.warning.text = move.to_upper()
 	g.score.play(1,phase*4,-9)
 	if m.anim:
@@ -138,9 +144,9 @@ func impact(g,m,melee):
 	for marker in marks:
 		var v = marker.to_local(g.player.global_position)
 		if marker.mesh is CylinderMesh:
-			hit = hit or (Vector2(v.x,v.z).length() <= marker.mesh.top_radius and v.y < .96)
+			hit = hit or (Vector2(v.x,v.z).length() <= marker.mesh.top_radius and absf(v.y) < .96)
 		else:
-			hit = hit or (absf(v.x) <= marker.mesh.size.x*.5 and absf(v.z) <= 4.0)
+			hit = hit or (absf(v.x) <= marker.mesh.size.x*.5 and absf(v.z) <= 4.0 and absf(v.y)<1.45)
 	clear()
 	g.score.play(4,-6,-6)
 	if move == "charge":

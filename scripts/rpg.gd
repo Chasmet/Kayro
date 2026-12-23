@@ -97,9 +97,9 @@ func enemy_stats(chapter: int, wave: int, slot: int, boss: bool) -> Dictionary:
 	var elite: bool = not boss and wave == 3 and slot%4 == 3
 	var health: int = 180+maxi(0,tier-10)*3 if boss else 35+roundi(tier*1.10)+(20 if elite else 0)
 	return {"level":rank,"elite":elite,"max_hp":health,
-		"damage":18+roundi(maxi(0,tier-10)*.22) if boss else 6+roundi(tier*.14)+(3 if elite else 0),
-		"speed":2.5+minf(1.0,tier*.01) if boss else 2.8+minf(1.45,tier*.018),
-		"detect":9.0+minf(6.0,tier*.06),"slot":slot}
+		"damage":23+roundi(maxi(0,tier-10)*.81) if boss else 11+roundi(tier*.42)+(6 if elite else 0),
+		"speed":2.5+minf(1.0,tier*.01) if boss else 3.12+minf(1.68,tier*.02)+(.28 if elite else 0.),
+		"detect":10.5+minf(6.0,tier*.06),"slot":slot}
 
 func award_kill(rank: int, elite: bool, boss: bool) -> Dictionary:
 	# Every defeated enemy guarantees a level. Bosses / elites give bonus resources.

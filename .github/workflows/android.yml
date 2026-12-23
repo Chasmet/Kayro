@@ -83,6 +83,14 @@ jobs:
           python3 tools/generate_voices.py --check-only
       - name: Import
         run: godot --headless --editor --path . --import
+      - name: Check facing, wall obstruction, guard and riposte
+        shell: bash
+        run: |
+          set -eo pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          timeout 90 godot --headless --fixed-fps 60 --script tests/immersion.gd 2>&1 | tee /tmp/immersion.log
+          grep -q KAYRO_IMMERSION_OK /tmp/immersion.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/immersion.log
       - name: Validate seven languages, 1316 voice clips and dialogue lifecycle
         shell: bash
         run: |
@@ -268,11 +276,11 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
           fi
           python3 --version
-      - name: Publish compatible test update v0.1.28
+      - name: Publish compatible test update v0.1.29
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if ! grep -q 'version/name="0.1.28"' export_presets.cfg; then exit 0; fi
+          if ! grep -q 'version/name="0.1.29"' export_presets.cfg; then exit 0; fi
           python3 tools/publish_test_update.py
