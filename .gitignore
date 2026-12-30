@@ -13,3 +13,5 @@ export_credentials.cfg
 /assets/characters/bosses/boss_0[2378]_*.glb
 
 /assets/voice_audio/
+
+/android/

@@ -608,6 +608,7 @@ func show_page(mode):
 	outer.add_theme_constant_override("separation",19)
 	paragraph(outer,"AURORE    /    %02d    ·    %s    /    %d SUR 5" % [g.chapter+1,g.CHAPTERS[g.chapter][0].to_upper(),index],21,MINT)
 	var scroll = ScrollContainer.new()
+	scroll.follow_focus = true
 	outer.add_child(scroll)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL

@@ -101,7 +101,7 @@ jobs:
           set -eo pipefail
           godot --headless --editor --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
           ! grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"
-          for test in localization_smoke play_store_smoke voice_smoke surface_update; do
+          for test in localization_smoke play_store_smoke voice_smoke surface_update multiplatform_smoke; do
             XDG_DATA_HOME="$(mktemp -d)" KAYRO_VOICE_BANK=yes timeout 180 godot --headless --path . --script tests/$test.gd 2>&1 | tee "$RUNNER_TEMP/$test.log"
             ! grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/$test.log"
           done
@@ -109,6 +109,7 @@ jobs:
           grep -q KAYRO_LOCALIZATION_OK "$RUNNER_TEMP/localization_smoke.log"
           grep -q KAYRO_VOICE_SMOKE_OK "$RUNNER_TEMP/voice_smoke.log"
           grep -q KAYRO_SURFACE_OK "$RUNNER_TEMP/surface_update.log"
+          grep -q KAYRO_MULTIPLATFORM_OK "$RUNNER_TEMP/multiplatform_smoke.log"
       - name: Sign release AAB with dedicated upload key
         env:
           JKS: ${{ secrets.KAYRO_PLAY_UPLOAD_JKS_B64 }}
@@ -126,7 +127,9 @@ jobs:
           printf '%s\n' "$BILLING_KEY" > play/billing_public_key.pem
           openssl pkey -pubin -in play/billing_public_key.pem -noout
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$keyfile"
-          godot --headless --path . --install-android-build-template --export-release "Android Play candidate" build/KAYRO-Play.aab
+          python3 tests/test_tv_manifest.py
+          bash tools/install_tv_template.sh
+          godot --headless --path . --export-release "Android Play candidate" build/KAYRO-Play.aab
           test -s build/KAYRO-Play.aab
           jarsigner -verify build/KAYRO-Play.aab | tee "$RUNNER_TEMP/signature.log"
           grep -q "jar verified" "$RUNNER_TEMP/signature.log"
@@ -148,6 +151,30 @@ jobs:
           assert root.find('uses-sdk').attrib[ns+'targetSdkVersion']=='36'
           assert root.find('application').attrib.get(ns+'debuggable','false')!='true'
           assert 'com.android.vending.BILLING' in [p.attrib.get(ns+'name') for p in root.findall('uses-permission')]
+          features={p.get(ns+'name'):p.get(ns+'required') for p in root.findall('uses-feature')}
+          for feature in ('android.software.leanback','android.hardware.touchscreen','android.hardware.faketouch','android.hardware.gamepad'):
+              assert features.get(feature)=='false', (feature,features)
+          app=root.find('application')
+          assert app.get(ns+'banner'), 'TV banner missing'
+          categories={x.get(ns+'name') for x in app.findall('.//intent-filter/category')}
+          assert 'android.intent.category.LEANBACK_LAUNCHER' in categories, categories
+          assert 'android.intent.category.LAUNCHER' in categories, categories
+          import zipfile
+          with zipfile.ZipFile('build/KAYRO-Play.aab') as z:
+              for abi in ('arm64-v8a','x86_64'):
+                  libraries=[p for p in z.namelist() if f'/lib/{abi}/' in p and p.endswith('.so')]
+                  assert libraries, f'Missing {abi}'
+                  import struct
+                  for name in libraries:
+                      data=z.read(name)
+                      assert data[:4]==b'\x7fELF' and data[4:6]==b'\x02\x01', name
+                      phoff=struct.unpack_from('<Q',data,32)[0]
+                      entsize,count=struct.unpack_from('<HH',data,54)
+                      for i in range(count):
+                          entry=phoff+entsize*i
+                          if struct.unpack_from('<I',data,entry)[0]==1:
+                              assert struct.unpack_from('<Q',data,entry+48)[0]>=16384, f'{name}: non-16KB LOAD'
+          print('KAYRO_TV_AAB_OK')
           PY
           sha256sum build/KAYRO-Play.aab > build/KAYRO-Play.aab.sha256
           du -h build/KAYRO-Play.aab

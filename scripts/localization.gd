@@ -5,6 +5,11 @@ const CODES = ["fr","en","es","ja","zh_CN","ar","ko"]
 const NAMES = ["Français","English","Español","日本語","简体中文","العربية","한국어"]
 # French source strings remain stable; all seven columns share identical formatting tokens.
 const ROWS = [
+["Manette nécessaire pour jouer sur TV.","A game controller is required on TV.","Se requiere un mando para jugar en TV.","テレビで遊ぶにはコントローラーが必要です。","电视游玩需要游戏手柄。","يلزم توصيل وحدة تحكم للعب على التلفاز.","TV에서 플레이하려면 컨트롤러가 필요합니다."],
+["Connecte une manette Bluetooth, puis réessaie.","Connect a Bluetooth controller, then try again.","Conecta un mando Bluetooth y vuelve a intentarlo.","Bluetoothコントローラーを接続して再試行してください。","连接蓝牙手柄后重试。","وصّل وحدة تحكم Bluetooth ثم أعد المحاولة.","블루투스 컨트롤러를 연결한 뒤 다시 시도하세요."],
+["RÉESSAYER","TRY AGAIN","REINTENTAR","再試行","重试","إعادة المحاولة","다시 시도"],
+["QUITTER","QUIT","SALIR","終了","退出","خروج","종료"],
+["Manette : A/✕ saut · X/□ poing · Y/△ pied · Start menu","Controller: A/✕ jump · X/□ punch · Y/△ kick · Start menu","Mando: A/✕ salto · X/□ puño · Y/△ patada · Start menú","コントローラー：A/✕ ジャンプ · X/□ パンチ · Y/△ キック · Start メニュー","手柄：A/✕ 跳跃 · X/□ 拳击 · Y/△ 踢击 · Start 菜单","التحكم: A/✕ قفز · X/□ لكمة · Y/△ ركلة · Start القائمة","컨트롤러: A/✕ 점프 · X/□ 펀치 · Y/△ 킥 · Start 메뉴"],
 ["LES FRAGMENTS DE L'INFINI","THE FRAGMENTS OF INFINITY","LOS FRAGMENTOS DEL INFINITO","無限のかけら","无限碎片","شظايا اللانهاية","무한의 조각"],
 ["CONTINUER  ·  %02d  ·  Niv. %d","CONTINUE  ·  %02d  ·  Lv. %d","CONTINUAR  ·  %02d  ·  Niv. %d","続きから  ·  %02d  ·  Lv. %d","继续  ·  %02d  ·  等级 %d","متابعة  ·  %02d  ·  المستوى %d","계속  ·  %02d  ·  레벨 %d"],
 ["NOUVELLE PARTIE","NEW GAME","NUEVA PARTIDA","ニューゲーム","新游戏","لعبة جديدة","새 게임"],

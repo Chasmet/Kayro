@@ -176,13 +176,40 @@ var orbit = 0.0
 var pitch = -.15
 var wheels
 var view_button
+const PlatformProfile = preload("res://scripts/platform_profile.gd")
+var television = false
+var physical_input = false
+var controller_id = -1
+var input_punch_left = true
+var input_kick_left = true
+var last_left_trigger = false
+var last_right_trigger = false
+var focus_poll = 0.0
+var pad_hint: Label
+
 func _notification(what):
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if active: show_menu.call_deferred()
+		else: back_from_ui.call_deferred()
 	if what==NOTIFICATION_APPLICATION_PAUSED:
 		if effects: effects.checkpoint_save()
 		if is_instance_valid(voice): voice.stop()
 
 func _ready():
 	Locale.setup()
+	get_tree().quit_on_go_back = false
+	PlatformProfile.register_menu_input()
+	television = PlatformProfile.is_tv()
+	physical_input = television or (OS.has_feature("android") and not DisplayServer.is_touchscreen_available())
+	var connected = Input.get_connected_joypads()
+	if not connected.is_empty():
+		controller_id = connected[0]
+		physical_input = true
+	Input.joy_connection_changed.connect(controller_connection)
+	if television and OS.has_feature("android"):
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	get_window().size_changed.connect(update_display_layout)
+	update_display_layout()
 	# Probe a volume, so a pole just beside the viewing ray cannot cover Kayro.
 	camera_volume.radius = .52
 	camera_sweep.shape = camera_volume
@@ -198,9 +225,10 @@ func _ready():
 	updates = UpdateService.new()
 	add_child(updates)
 	updates.changed.connect(refresh_update_ui)
+	economy = television
 	var config = ConfigFile.new()
 	if config.load(SAVE) == OK:
-		economy = config.get_value("video","economy",false)
+		economy = config.get_value("video","economy",television)
 		score.enabled = config.get_value("audio","enabled",true)
 		unlocked = clampi(int(config.get_value("progress", "unlocked", 0)), 0, 9)
 	slots.boot(self,unlocked)
@@ -284,6 +312,9 @@ func clear_game():
 	rpg_bars.clear()
 	rpg_labels.clear()
 	stats_overlay = null
+	pad_hint = null
+	last_left_trigger = false
+	last_right_trigger = false
 
 func style(color: Color, radius = 20) -> StyleBoxFlat:
 	var s = StyleBoxFlat.new()
@@ -312,6 +343,7 @@ func button(value: String, callback: Callable) -> Button:
 	b.add_theme_stylebox_override("normal", style(Color("#183c54")))
 	b.add_theme_stylebox_override("pressed", style(Color("#ad6334")))
 	b.add_theme_stylebox_override("hover", style(Color("#285671")))
+	PlatformProfile.configure_menu(b)
 	b.pressed.connect(callback)
 	return b
 
@@ -331,13 +363,7 @@ func menu_page(title):
 	bg.color = Color("091829")
 	root.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var col = VBoxContainer.new()
-	root.add_child(col)
-	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	col.offset_left = 32
-	col.offset_right = -32
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation",12)
+	var col = responsive_menu_column(root,32)
 	var heading = text_label(title,36)
 	heading.modulate = Color("74edff")
 	col.add_child(heading)
@@ -361,21 +387,15 @@ func show_menu():
 	clear_game()
 	var root = new_ui()
 	var bg = TextureRect.new()
+	bg.name = "HomeBackground"
 	bg.texture = preload("res://assets/ui/menu_background.svg")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center = MarginContainer.new()
-	root.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left","right","top","bottom"]:
-		center.add_theme_constant_override("margin_" + side, 36)
-	var column = VBoxContainer.new()
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 11)
-	center.add_child(column)
+	var column = responsive_menu_column(root,36)
+	column.add_theme_constant_override("separation",11)
 	var emblem = TextureRect.new()
 	emblem.texture = preload("res://assets/ui/icon.svg")
 	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -395,6 +415,9 @@ func show_menu():
 	column.add_child(button("NOUVELLE PARTIE",slots.show.bind(self,true)))
 	column.add_child(button("MES PARTIES  ·  10 cases",slots.show.bind(self)))
 	column.add_child(button("MULTIJOUEUR  ·  Duel Wi-Fi",func():
+		if television and controller_id < 0:
+			show_controller_required(show_menu)
+			return
 		duel = preload("res://scripts/duel.gd").new()
 		add_child(duel)
 		duel.lobby(self)))
@@ -404,7 +427,12 @@ func show_menu():
 	column.add_child(button("RÉGLAGES", show_settings))
 	column.add_child(button("LANGUE", show_languages))
 	if play_store.public_build: column.add_child(button("BOUTIQUE",func(): show_unlock_preview(1)))
-	column.add_child(button("COMMANDES", func(): show_help()))
+	column.add_child(button("COMMANDES", show_help))
+	if television:
+		column.add_child(button("QUITTER",func(): get_tree().quit()))
+		var television_hint = text_label("Manette nécessaire pour jouer sur TV.",23)
+		television_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(television_hint)
 	column.add_child(text_label(Locale.t("Version %s  •  Solo et réseau local") % updates.installed_version(), 21))
 	update_menu_notice = text_label("", 20)
 	update_menu_notice.modulate = Color("#6deaff")
@@ -425,21 +453,16 @@ func show_languages():
 	col.add_child(button("RETOUR",show_menu))
 
 func show_help():
-	show_menu()
-	var root = ui.get_child(0)
-	var panel = PanelContainer.new()
-	root.add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.offset_left = -310
-	panel.offset_right = 310
-	panel.offset_top = -260
-	panel.offset_bottom = 260
-	panel.add_theme_stylebox_override("panel", style(Color("#10283e")))
-	var col = VBoxContainer.new()
-	panel.add_child(col)
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	var info = text_label("COMMANDES\n\nFlèches : déplacement\nSAUT : double saut\nPOING / PIED : alternance G/D\nCOUPS : choix et double pied\nESQUIVE : gauche / centre / droite\nVue : bouton VUE · Glisse pour regarder\nPouvoir au-dessus du joystick · R sur PC\n3 anneaux = frappes renforcées\nPC : ZQSD / WASD, espace, F, C, Maj", 25)
+	var col = menu_page("COMMANDES")
+	var info = text_label("Flèches : déplacement\nSAUT : double saut\nPOING / PIED : alternance G/D\nESQUIVE : gauche / centre / droite\nACCROUPI : parade juste avant un coup\nVue : bouton VUE · Glisse pour regarder",25)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(info)
+	var pad = text_label("Manette : LS / RS · A / ✕ saut · X / □ poing\nY / △ pied · B / ○ esquive · LB / L1 accroupi\nRB / R1 sprint · LT / L2 interaction · RT / R2 pouvoir\nR3 vue · Select journal · Start menu",24)
+	pad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(pad)
+	var keyboard = text_label("Clavier / souris : ZQSD / WASD ou flèches · E / G interaction\nEspace saut · F poing · T pied · C accroupi · Maj esquive\nCtrl sprint · R pouvoir · V vue · J journal · Tab profil\nClic droit + mouvement : caméra · Échap : menu",24)
+	keyboard.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(keyboard)
 	col.add_child(button("RETOUR", show_menu))
 
 func show_chapters():
@@ -450,6 +473,7 @@ func show_chapters():
 	root.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var scroll = ScrollContainer.new()
+	scroll.follow_focus = true
 	root.add_child(scroll)
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 32
@@ -503,6 +527,9 @@ func box(parent: Node3D, position: Vector3, size: Vector3, color: Color, solid =
 	return node
 
 func expedition(index: int):
+	if television and controller_id < 0:
+		show_controller_required(expedition.bind(index))
+		return
 	if not play_store.can_access(index):
 		show_unlock_preview(index)
 		return
@@ -516,6 +543,7 @@ func expedition(index: int):
 	if rpg.journey(chapter).ending: rpg.repeat(chapter)
 	logbook = preload("res://scripts/journey.gd").new()
 	logbook.setup(self)
+	update_display_layout()
 	effects = preload("res://scripts/world_effects.gd").new()
 	effects.open(self)
 	scout.body.position = player.position+Vector3(1,.4,1)
@@ -948,8 +976,10 @@ func build_hud():
 	shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	shade.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	shade.offset_bottom=207
+	shade.name = "HudShade"
 	shade.color=Color(.023,.055,.094,.87)
 	var top = VBoxContainer.new()
+	top.name = "HudTop"
 	root.add_child(top)
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 15
@@ -1021,6 +1051,7 @@ func build_hud():
 	pause.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(pause)
 	message = text_label("",20)
+	message.name = "HudMessage"
 	message.modulate = Color("#eec16a")
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(message)
@@ -1053,6 +1084,17 @@ func build_hud():
 	controls.look.connect(func(delta):
 		orbit = wrapf(orbit-delta.x*.005,-PI,PI)
 		pitch = clampf(pitch-delta.y*.003,-.91,.54))
+	pad_hint = text_label("Manette : A/✕ saut · X/□ poing · Y/△ pied · Start menu",22)
+	pad_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pad_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(pad_hint)
+	pad_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	pad_hint.offset_top = -62
+	pad_hint.offset_bottom = -27
+	pad_hint.offset_left = 45
+	pad_hint.offset_right = -45
+	sync_physical_input()
+	update_display_layout()
 	refresh_view()
 	refresh_rpg_meters()
 
@@ -1090,7 +1132,10 @@ func _physics_process(delta):
 	invuln = maxf(0,invuln-delta)
 	notice_timer = maxf(0,notice_timer-delta)
 	if notice_timer == 0: message.text = ""
-	var direction = move_touch
+	var direction = move_touch + PlatformProfile.movement(controller_id)
+	var camera_axis = PlatformProfile.look(controller_id)
+	orbit = wrapf(orbit-camera_axis.x*2.35*delta,-PI,PI)
+	pitch = clampf(pitch-camera_axis.y*1.65*delta,-.91,.54)
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_UP): direction.y -= 1
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): direction.y += 1
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1
@@ -1230,7 +1275,9 @@ func _unhandled_key_input(event):
 		if not active: return
 		match event.physical_keycode:
 			KEY_SPACE: on_foot_action("jump")
-			KEY_F: on_foot_action("punch_right")
+			KEY_F: physical_action("punch")
+			KEY_T: physical_action("kick")
+			KEY_CTRL: physical_action("sprint")
 			KEY_V: cycle_view()
 			KEY_J: open_journal()
 			KEY_G:
@@ -1238,7 +1285,7 @@ func _unhandled_key_input(event):
 			KEY_R: on_foot_action("power")
 			KEY_C: on_foot_action("crouch_off" if crouching else "crouch_on")
 			KEY_SHIFT: on_foot_action("dodge")
-			KEY_E: on_foot_action("context")
+			KEY_E: physical_action("interact")
 			KEY_ESCAPE: show_menu()
 			KEY_TAB: show_rpg_profile()
 
@@ -1546,6 +1593,7 @@ func show_settings():
 	root.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var scroll = ScrollContainer.new()
+	scroll.follow_focus = true
 	root.add_child(scroll)
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 32
@@ -2239,6 +2287,7 @@ func build_rpg_profile_content():
 	stats_overlay.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var scroll = ScrollContainer.new()
+	scroll.follow_focus = true
 	stats_overlay.add_child(scroll)
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 28
@@ -2298,3 +2347,210 @@ func close_rpg_profile():
 		active = true
 		controls.clear_held_input()
 		controls.set_process_input(true)
+
+# One logical layout per orientation, with expansion for tablet, foldable and Chromebook ratios.
+func update_display_layout():
+	var window = get_window()
+	var desired = PlatformProfile.logical_size(window.size,television)
+	if window.content_scale_size != desired:
+		window.content_scale_size = desired
+	if not is_instance_valid(ui) or ui.get_child_count() == 0: return
+	var root = ui.get_child(0)
+	var shade = root.get_node_or_null("HudShade")
+	var top = root.get_node_or_null("HudTop")
+	var msg = root.get_node_or_null("HudMessage")
+	var caption = root.get_node_or_null("VoiceCaption")
+	if is_instance_valid(shade) and is_instance_valid(top):
+		var inset = 64 if television else 15
+		shade.offset_left = inset
+		shade.offset_right = -inset
+		shade.offset_top = 40 if television else 0
+		shade.offset_bottom = 245 if television else 207
+		top.offset_left = inset + 8
+		top.offset_right = -inset - 8
+		top.offset_top = 44 if television else 4
+		var nav = root.get_node_or_null("Navigation")
+		if is_instance_valid(nav):
+			nav.offset_left = inset
+			nav.offset_right = -inset
+			nav.offset_top = 250 if television else 212
+			nav.offset_bottom = 353 if television else 315
+		if is_instance_valid(msg):
+			msg.offset_top = 358 if television else 318
+			msg.offset_bottom = 410 if television else 376
+		if is_instance_valid(caption):
+			caption.offset_top = 415 if television else 382
+			caption.offset_bottom = 475 if television else 490
+
+func responsive_menu_column(root: Control, margin: int) -> VBoxContainer:
+	if television: margin = maxi(margin,64)
+	var scroll = ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = margin
+	scroll.offset_right = -margin
+	scroll.offset_top = margin
+	scroll.offset_bottom = -margin
+	var centered = CenterContainer.new()
+	centered.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	centered.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(centered)
+	var col = VBoxContainer.new()
+	centered.add_child(col)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation",12)
+	var resize_col = func(): col.custom_minimum_size.x = clampf(scroll.size.x-24,250,900)
+	scroll.resized.connect(resize_col)
+	resize_col.call_deferred()
+	return col
+
+func show_controller_required(retry: Callable):
+	var col = menu_page("Manette nécessaire pour jouer sur TV.")
+	var info = text_label("Connecte une manette Bluetooth, puis réessaie.",28)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(info)
+	col.add_child(button("RÉESSAYER",retry))
+	col.add_child(button("RETOUR",show_menu))
+	col.add_child(button("QUITTER",func(): get_tree().quit()))
+
+func controller_connection(device: int, connected: bool):
+	if connected:
+		if controller_id < 0: controller_id = device
+		physical_input = true
+	else:
+		if device != controller_id: return
+		controller_id = -1
+		var others = Input.get_connected_joypads()
+		if not others.is_empty(): controller_id = others[0]
+		last_left_trigger = false
+		last_right_trigger = false
+		if active:
+			sprinting = false
+			attack_queue.clear()
+			jump_pressed = false
+			dodge_pressed = false
+			move_touch = Vector2.ZERO
+			sync_stance_controls()
+		if television and controller_id < 0 and is_instance_valid(world):
+			if logbook and is_instance_valid(logbook.overlay): logbook.close_page()
+			if is_instance_valid(stats_overlay): close_rpg_profile()
+			show_menu.call_deferred()
+		if controller_id < 0 and not television:
+			physical_input = OS.has_feature("android") and not DisplayServer.is_touchscreen_available()
+	sync_physical_input()
+
+func sync_physical_input():
+	if is_instance_valid(controls):
+		if controls.visible == physical_input:
+			controls.clear_held_input()
+			controls.visible = not physical_input
+		if not physical_input: sync_stance_controls()
+	if is_instance_valid(pad_hint):
+		pad_hint.visible = physical_input and controller_id >= 0
+
+func menu_focus_scope() -> Node:
+	if logbook and is_instance_valid(logbook.overlay): return logbook.overlay
+	if is_instance_valid(stats_overlay): return stats_overlay
+	if not active and is_instance_valid(ui) and ui.get_child_count() > 0: return ui.get_child(0)
+	return null
+
+func _process(delta):
+	if not physical_input: return
+	focus_poll -= delta
+	if focus_poll > 0: return
+	focus_poll = .15
+	var scope = menu_focus_scope()
+	var owner = get_viewport().gui_get_focus_owner()
+	if scope == null:
+		if is_instance_valid(owner): owner.release_focus()
+		return
+	if is_instance_valid(owner) and scope.is_ancestor_of(owner) and owner.is_visible_in_tree() and not owner.is_queued_for_deletion() and not (owner is BaseButton and owner.disabled):
+		return
+	PlatformProfile.configure_menu(scope)
+	var first = PlatformProfile.first_focusable(scope)
+	if first != null: first.grab_focus()
+
+func physical_action(action: String):
+	if not active: return
+	match action:
+		"punch":
+			on_foot_action("punch_left" if input_punch_left else "punch_right")
+			input_punch_left = not input_punch_left
+		"kick":
+			on_foot_action("kick_left" if input_kick_left else "kick_right")
+			input_kick_left = not input_kick_left
+		"crouch": on_foot_action("crouch_off" if crouching else "crouch_on")
+		"sprint": on_foot_action("sprint_off" if sprinting else "sprint_on")
+		"interact":
+			if logbook and is_instance_valid(logbook.action) and logbook.action.visible and car_mode.is_empty():
+				logbook.interact()
+			else: on_foot_action("context")
+		"view": cycle_view()
+		"journal": open_journal()
+		"menu": show_menu()
+		_: on_foot_action(action)
+
+func _input(event):
+	if event is InputEventScreenTouch:
+		if not television and physical_input:
+			physical_input = false
+			sync_physical_input()
+		return
+	if event is InputEventJoypadMotion or event is InputEventJoypadButton:
+		if event is InputEventJoypadMotion and absf(event.axis_value) < .25 and event.axis not in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]: return
+		if controller_id != -1 and event.device != controller_id: return
+		controller_id = event.device
+		physical_input = true
+		sync_physical_input()
+		if not active:
+			if event is InputEventJoypadMotion:
+				if event.axis == JOY_AXIS_TRIGGER_LEFT: last_left_trigger = event.axis_value > .55
+				if event.axis == JOY_AXIS_TRIGGER_RIGHT: last_right_trigger = event.axis_value > .55
+			if event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_B,JOY_BUTTON_BACK,JOY_BUTTON_START]:
+				back_from_ui()
+				get_viewport().set_input_as_handled()
+			return
+		if event is InputEventJoypadButton:
+			if event.pressed:
+				var action = PlatformProfile.action_for(event.button_index)
+				if not action.is_empty(): physical_action(action)
+			get_viewport().set_input_as_handled()
+		elif event is InputEventJoypadMotion:
+			if event.axis == JOY_AXIS_TRIGGER_LEFT:
+				var held = event.axis_value > .55
+				if held and not last_left_trigger: physical_action("interact")
+				last_left_trigger = held
+			elif event.axis == JOY_AXIS_TRIGGER_RIGHT:
+				var held = event.axis_value > .55
+				if held and not last_right_trigger: physical_action("power")
+				last_right_trigger = held
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_ENTER,KEY_ESCAPE,KEY_TAB] or active:
+			physical_input = true
+			sync_physical_input()
+		if active:
+			var focused = get_viewport().gui_get_focus_owner()
+			if is_instance_valid(focused): focused.release_focus()
+		elif physical_input and event.keycode == KEY_ESCAPE:
+			back_from_ui()
+			get_viewport().set_input_as_handled()
+	if active and event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		physical_input = true
+		sync_physical_input()
+		orbit = wrapf(orbit-event.relative.x*.005,-PI,PI)
+		pitch = clampf(pitch-event.relative.y*.003,-.91,.54)
+		get_viewport().set_input_as_handled()
+
+func back_from_ui():
+	if logbook and is_instance_valid(logbook.overlay):
+		logbook.close_page()
+	elif is_instance_valid(stats_overlay):
+		close_rpg_profile()
+	elif not active:
+		if is_instance_valid(ui) and ui.get_child_count() > 0 and ui.get_child(0).has_node("HomeBackground"):
+			get_tree().quit()
+		else: show_menu()
