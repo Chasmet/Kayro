@@ -1,0 +1,41 @@
+name: Private Play candidate 0.1.30 and TV visual handoff
+on:
+  push:
+    branches: [play-international]
+    paths: ['.github/workflows/play-handoff-0.1.30-vc3.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Recover the verified CI artifact
+        run: |
+          set -euo pipefail
+          mkdir -p candidate tv
+          gh run download 52769881013 --name KAYRO-Play-signed-candidate --dir candidate
+          gh run download 52770440355 --name KAYRO-TV-Captures-1280x720 --dir tv
+          cd candidate
+          sha256sum -c <(sed 's@build/@@g' KAYRO-Play.aab.sha256)
+          mv KAYRO-Play.aab KAYRO-Play-0.1.30-vc3.aab
+          sha256sum KAYRO-Play-0.1.30-vc3.aab > KAYRO-Play-0.1.30-vc3.aab.sha256
+          cd ..
+          ls -lh candidate tv
+      - name: Store the AAB and actual rendered captures in a private draft
+        run: |
+          set -euo pipefail
+          tag=kayro-play-candidate-0.1.30-vc3
+          mapfile -t captures < <(find tv -type f -name '*.png')
+          test "${#captures[@]}" -ge 2
+          if gh release view "$tag" >/dev/null 2>&1; then
+            test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+            gh release upload "$tag" candidate/KAYRO-Play-0.1.30-vc3.aab candidate/KAYRO-Play-0.1.30-vc3.aab.sha256 "${captures[@]}" --clobber
+          else
+            gh release create "$tag" --draft --target 6d7459885a4684fe47238fe8935353725294f4b4 --title "KAYRO Play 0.1.30 (code 3) - PRIVATE DRAFT" --notes "Signed Play candidate; adaptive screen, controllers, TV launcher and TV captures. Not a public release. Google TV review and physical device tests remain required." candidate/KAYRO-Play-0.1.30-vc3.aab candidate/KAYRO-Play-0.1.30-vc3.aab.sha256 "${captures[@]}"
+          fi
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          gh release view "$tag" --json isDraft,url,assets --jq '{isDraft,url,assets:[.assets[]|{name,size}]}'
